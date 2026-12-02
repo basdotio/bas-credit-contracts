@@ -15,9 +15,25 @@ the changes listed in the spec (`doc/20261201_bsc-agent-credit-spec.md` in the d
 
 ```bash
 forge build
-forge test
-forge build --sizes   # CreditPool's implementation must stay under 24,576 bytes
+forge test                                # unit, ported upstream suites, invariants (fork test skipped)
+python3 tools/check.py sizes              # CreditPool under 24,576 bytes (CT-23)
+python3 tools/check.py layout             # upgradeable storage only appends to storage-layout/*.json (CT-20)
+BSC_RPC_URL=<rpc> forge test --match-path test/fork/ForkGas.t.sol -vv   # gas on a BSC fork (CT-24)
 ```
+
+After an intended storage change (appending variables), refresh the snapshots with
+`python3 tools/check.py layout --update` and commit them with the change.
+
+Tests compile in the pool's via-IR job, where `block.timestamp` can be cached across `vm.warp` within one
+function: read time with `vm.getBlockTimestamp()`. A view call placed between `vm.prank`/`vm.expectRevert` and
+the target call uses up the cheatcode: read values first.
+
+| Suite | Tests |
+|---|---|
+| `test/Credit.t.sol`, `test/Spec.t.sol` | our changes and the spec's CT items |
+| `test/invariant/` | I-1 to I-11 on our system |
+| `test/upstream/` | Priors' pool, pool invariant, bond, treasury and treasury invariant suites, ported |
+| `test/fork/` | gas on a BSC mainnet fork with the real $U and ERC-8004 registry |
 
 Dependencies are vendored under `lib/`. Solidity 0.8.26 is required; with a local binary,
 add `--use /path/to/solc-0.8.26 --offline`.
