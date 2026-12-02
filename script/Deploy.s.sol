@@ -57,7 +57,8 @@ contract Deploy is Script {
         d.startBlock = block.number;
 
         vm.startBroadcast();
-        address deployer = msg.sender;
+        // The broadcaster, not msg.sender: they differ when run() is called by another contract (a test).
+        (, address deployer,) = vm.readCallers();
 
         // assets and registry
         d.asset = vm.envOr("ASSET", local ? address(0) : (mainnet ? U_MAINNET : address(0)));
