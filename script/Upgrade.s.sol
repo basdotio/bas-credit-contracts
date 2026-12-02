@@ -147,6 +147,7 @@ contract Upgrade is Script {
             vm.toString(block.timestamp),
             ".json"
         );
+        vm.createDir("deployments", true);
         vm.writeJson(json, path);
     }
 
