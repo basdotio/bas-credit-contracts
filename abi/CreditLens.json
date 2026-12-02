@@ -1,0 +1,195 @@
+[
+  {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "pool_",
+        "type": "address",
+        "internalType": "contract CreditPool"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "available",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "creditReport",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "r",
+        "type": "tuple",
+        "internalType": "struct CreditLens.CreditReport",
+        "components": [
+          {
+            "name": "enrolled",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "isRoot",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "defaulted",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "frozen",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "sponsor",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "line",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "available",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "delegatedIn",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "delegatedOut",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "stake",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "principalOut",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "activeLoans",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "loansRepaid",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "volumeRepaid",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "feesPaid",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "qualifiedRepaid",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "dollarSecondsRepaid",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "childrenDefaulted",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "enrolledAt",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "lastBorrowAt",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "lastRepayAt",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "score",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pool",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract CreditPool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "score",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  }
+]
