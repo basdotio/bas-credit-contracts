@@ -18,8 +18,14 @@ forge build
 forge test                                # unit, ported upstream suites, invariants (fork test skipped)
 python3 tools/check.py sizes              # CreditPool under 24,576 bytes (CT-23)
 python3 tools/check.py layout             # upgradeable storage only appends to storage-layout/*.json (CT-20)
+python3 tools/check.py abi                # abi/*.json equals the compiled ABI (frozen at tag abi-v1)
+python3 -m unittest discover -s tools -p 'test_*.py'                    # unit tests of tools/check.py
 BSC_RPC_URL=<rpc> forge test --match-path test/fork/ForkGas.t.sol -vv   # gas on a BSC fork (CT-24)
 ```
+
+`abi/` holds the ABI of the four contracts that the backend's Go bindings are generated from. It is frozen:
+`check.py abi` fails, listing each entry added, removed or changed, as soon as the source's external functions,
+events or errors differ from it.
 
 After an intended storage change (appending variables), refresh the snapshots with
 `python3 tools/check.py layout --update` and commit them with the change.
