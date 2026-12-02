@@ -16,7 +16,8 @@ interface IRegistry8004 is IERC8004Identity {
 
 /// @notice CT-24: on a BSC mainnet fork, with the real $U and the real ERC-8004 registry, the suggested gas limits
 ///         (spec F-1, F-2, §9.7: firstLine 600k, borrow 1,000k, markDefault 800k; borrow was 700k before this test) are enough, and the measured costs are
-///         logged. Skipped unless BSC_RPC_URL is set.
+///         logged. Skipped unless BSC_RPC_URL is set. Measured inside one transaction (warm storage, no intrinsic gas),
+///         so the figures read low; ForkGasLimits.t.sol measures each call as its own transaction.
 contract ForkGasTest is Test {
     address internal constant U_MAINNET = 0xcE24439F2D9C6a2289F741120FE202248B666666;
     address internal constant REGISTRY_MAINNET = 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432;

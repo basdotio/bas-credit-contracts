@@ -21,7 +21,13 @@ python3 tools/check.py layout             # upgradeable storage only appends to 
 python3 tools/check.py abi                # abi/*.json equals the compiled ABI (frozen at tag abi-v1)
 python3 -m unittest discover -s tools -p 'test_*.py'                    # unit tests of tools/check.py
 BSC_RPC_URL=<rpc> forge test --match-path test/fork/ForkGas.t.sol -vv   # gas on a BSC fork (CT-24)
+BSC_RPC_URL=<rpc> forge test --match-path test/fork/ForkGasLimits.t.sol -vv   # suggested gas limits, per transaction
 ```
+
+`ForkGasLimits.t.sol` runs every call as its own transaction (inline config `isolate`), so the logged gas used and the
+bisected lowest gas limit are what a transaction on chain needs. Paths that call the treasury's hook (borrow, repay of
+a frozen or defaulted agent, markDefault, trim, closeTransferred, reclaim) need far more limit than they use: the pool
+wants 300,000 gas left before each hook call and reverts with `HookStarved` otherwise.
 
 `abi/` holds the ABI of the four contracts that the backend's Go bindings are generated from. It is frozen:
 `check.py abi` fails, listing each entry added, removed or changed, as soon as the source's external functions,
@@ -39,7 +45,7 @@ the target call uses up the cheatcode: read values first.
 | `test/Credit.t.sol`, `test/Spec.t.sol` | our changes and the spec's CT items |
 | `test/invariant/` | I-1 to I-11 on our system |
 | `test/upstream/` | Priors' pool, pool invariant, bond, treasury and treasury invariant suites, ported |
-| `test/fork/` | gas on a BSC mainnet fork with the real $U and ERC-8004 registry |
+| `test/fork/` | gas and suggested gas limits on a BSC mainnet fork with the real $U and ERC-8004 registry |
 | `test/UpgradeScript.t.sol` | `script/Deploy.s.sol`, then `script/Upgrade.s.sol` and the Safe's timelock calls |
 
 ## Upgrades (spec F-12)
