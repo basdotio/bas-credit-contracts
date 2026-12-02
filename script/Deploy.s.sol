@@ -225,6 +225,7 @@ contract Deploy is Script {
         vm.serializeUint(k, "rootId", d.rootId);
         string memory json = vm.serializeUint(k, "startBlock", d.startBlock);
         string memory path = string.concat("deployments/", vm.toString(block.chainid), ".json");
+        vm.createDir("deployments", true); // a fresh checkout has none: the records in it are not tracked
         vm.writeJson(json, path);
         console.log("written", path);
     }
