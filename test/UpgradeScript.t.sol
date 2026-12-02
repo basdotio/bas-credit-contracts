@@ -110,6 +110,21 @@ contract UpgradeScriptTest is Base {
         _removeFiles(p);
     }
 
+    /// @notice The deployment record names both ProxyAdmins (the backend watches them, spec §9.2) and the timelock owns them.
+    function test_deployRecordsProxyAdmins() public {
+        _deploy(3_133_704);
+        string memory path = string.concat("deployments/", vm.toString(chain), ".json");
+        string memory json = vm.readFile(path);
+        address poolAdmin = vm.parseJsonAddress(json, ".poolProxyAdmin");
+        address treasuryAdmin = vm.parseJsonAddress(json, ".treasuryProxyAdmin");
+        assertEq(poolAdmin, _admin(address(pool)), "pool ProxyAdmin");
+        assertEq(treasuryAdmin, _admin(address(treasury)), "treasury ProxyAdmin");
+        assertTrue(poolAdmin != treasuryAdmin, "one ProxyAdmin per proxy");
+        assertEq(ProxyAdmin(poolAdmin).owner(), timelock, "timelock owns the pool's ProxyAdmin");
+        assertEq(ProxyAdmin(treasuryAdmin).owner(), timelock, "timelock owns the treasury's ProxyAdmin");
+        vm.removeFile(path);
+    }
+
     function test_rejectsUnknownTarget() public {
         vm.expectRevert(bytes("Upgrade: TARGET must be pool or treasury, got lens"));
         upgrader.prepare("lens");
@@ -249,6 +264,10 @@ contract UpgradeScriptTest is Base {
 
     function _implementation(address proxy) internal view returns (address) {
         return address(uint160(uint256(vm.load(proxy, ERC1967Utils.IMPLEMENTATION_SLOT))));
+    }
+
+    function _admin(address proxy) internal view returns (address) {
+        return address(uint160(uint256(vm.load(proxy, ERC1967Utils.ADMIN_SLOT))));
     }
 
     function _removeFiles(Upgrade.Plan memory p) internal {

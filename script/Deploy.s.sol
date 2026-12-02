@@ -6,6 +6,8 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {TransparentUpgradeableProxy} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {TimelockController} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {ERC1967Utils} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {CreditPool} from "../src/CreditPool.sol";
 import {TreasurySponsor} from "../src/TreasurySponsor.sol";
 import {InviteBond, ITreasuryRoot} from "../src/InviteBond.sol";
@@ -42,6 +44,8 @@ contract Deploy is Script {
         address treasuryImpl;
         address bond;
         address lens;
+        address poolProxyAdmin; // created by each proxy, owned by the timelock; the backend watches both (spec §9.2)
+        address treasuryProxyAdmin;
         uint256 rootId;
         uint256 startBlock;
     }
@@ -149,6 +153,10 @@ contract Deploy is Script {
         require(pool.getAgent(d.rootId).isRoot, "root");
         require(pool.hook(d.rootId) == d.treasury, "hook");
         require(pool.freeBacking(d.rootId) == fundUnits * unit, "backing");
+        d.poolProxyAdmin = _proxyAdmin(d.pool);
+        d.treasuryProxyAdmin = _proxyAdmin(d.treasury);
+        require(Ownable(d.poolProxyAdmin).owner() == d.timelock, "pool ProxyAdmin owner");
+        require(Ownable(d.treasuryProxyAdmin).owner() == d.timelock, "treasury ProxyAdmin owner");
 
         // 13. start the hand-over; the timelock must call acceptOwnership on both
         if (vm.envOr("TRANSFER_OWNERSHIP", false)) {
@@ -196,6 +204,11 @@ contract Deploy is Script {
         (epochCap, trustCap, raiseCap) = (200 * unit, 100 * unit, 100 * unit);
     }
 
+    /// @dev OZ 5 proxies create their own ProxyAdmin and keep it in the ERC-1967 admin slot.
+    function _proxyAdmin(address proxy) internal view returns (address) {
+        return address(uint160(uint256(vm.load(proxy, ERC1967Utils.ADMIN_SLOT))));
+    }
+
     function _write(Deployed memory d) internal {
         string memory k = "deployment";
         vm.serializeAddress(k, "asset", d.asset);
@@ -207,6 +220,8 @@ contract Deploy is Script {
         vm.serializeAddress(k, "treasuryImpl", d.treasuryImpl);
         vm.serializeAddress(k, "bond", d.bond);
         vm.serializeAddress(k, "lens", d.lens);
+        vm.serializeAddress(k, "poolProxyAdmin", d.poolProxyAdmin);
+        vm.serializeAddress(k, "treasuryProxyAdmin", d.treasuryProxyAdmin);
         vm.serializeUint(k, "rootId", d.rootId);
         string memory json = vm.serializeUint(k, "startBlock", d.startBlock);
         string memory path = string.concat("deployments/", vm.toString(block.chainid), ".json");
