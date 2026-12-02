@@ -68,6 +68,9 @@ contract TreasuryV5Base is Test {
     address rootOp = vm.addr(ROOT_PK);
 
     uint256 TREASURY_ID;
+    /// cached first tier: `_fl` must make no call before `firstLine`, or it would use up a pending prank or
+    /// expectRevert
+    uint256 FIRST_LINE;
     uint256 AGENT;
     uint256 AGENT2;
 
@@ -157,6 +160,7 @@ contract TreasuryV5Base is Test {
     function _setUpTreasury() internal {
         treasury = _newTreasury();
         bond = treasury.bond();
+        FIRST_LINE = treasury.rules().firstLine;
 
         address[5] memory who = [lender, agentOp, agentOp2, rootOp, anyone];
         for (uint256 i = 0; i < who.length; i++) {
@@ -201,6 +205,11 @@ contract TreasuryV5Base is Test {
         return abi.encodePacked(r, s_, v);
     }
 
+    /// Upstream's `inviteDigest(id, expiry)`: our unbonded first-tier digest for the agent's current owner.
+    function _idg(TreasurySponsor t, uint256 id, uint64 expiry) internal view returns (bytes32) {
+        return t.inviteDigest(id, reg.ownerOf(id), t.rules().firstLine, false, expiry);
+    }
+
     function _consentFor(uint256 id, uint256 sponsorId, uint256 pk)
         internal
         view
@@ -224,7 +233,7 @@ contract TreasuryV5Base is Test {
 
     /// Upstream's `firstLine(id, expiry, invite, consent, sig)`: our unbonded first tier.
     function _fl(uint256 id, uint64 expiry, bytes memory inv, CreditPool.Consent memory c, bytes memory sig) internal {
-        treasury.firstLine(id, treasury.rules().firstLine, false, expiry, inv, c, sig);
+        treasury.firstLine(id, FIRST_LINE, false, expiry, inv, c, sig);
     }
 
     function _firstLine(uint256 id, uint256 pk) internal {
@@ -321,11 +330,13 @@ contract TreasuryV5Base is Test {
         );
         treasury.setCaps(r.epochCap, r.epochCap, treasury.raiseCap());
         vm.stopPrank();
+        FIRST_LINE = r.firstLine;
     }
 
     function _setRaiseCap(uint256 cap) internal {
+        (uint256 e, uint256 t) = (treasury.epochCap(), treasury.trustCap()); // read before the prank
         vm.prank(owner);
-        treasury.setCaps(treasury.epochCap(), treasury.trustCap(), cap);
+        treasury.setCaps(e, t, cap);
     }
 
     // ------------------------------------------------------------------
