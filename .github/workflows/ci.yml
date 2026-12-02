@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Build
+        run: forge build
+      - name: Size check (CT-23)
+        run: python3 tools/check.py sizes
+      - name: Storage layout is append-only (CT-20)
+        run: python3 tools/check.py layout
+      - name: Tests (unit, ported upstream, invariants)
+        run: forge test
+      - name: Fork gas check (CT-24)
+        if: ${{ env.BSC_RPC_URL != '' }}
+        env:
+          BSC_RPC_URL: ${{ secrets.BSC_RPC_URL }}
+        run: forge test --match-path test/fork/ForkGas.t.sol -vv

@@ -1,0 +1,158 @@
+[
+  {
+    "label": "pool",
+    "slot": "0",
+    "offset": 0,
+    "type": "contract CreditPool"
+  },
+  {
+    "label": "asset",
+    "slot": "1",
+    "offset": 0,
+    "type": "contract IERC20"
+  },
+  {
+    "label": "registry",
+    "slot": "2",
+    "offset": 0,
+    "type": "contract IERC8004Identity"
+  },
+  {
+    "label": "bond",
+    "slot": "3",
+    "offset": 0,
+    "type": "contract InviteBond"
+  },
+  {
+    "label": "agentId",
+    "slot": "4",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "feeSink",
+    "slot": "5",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "guardian",
+    "slot": "6",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "keeper",
+    "slot": "7",
+    "offset": 0,
+    "type": "address"
+  },
+  {
+    "label": "_rules",
+    "slot": "8",
+    "offset": 0,
+    "type": "struct TreasurySponsor.Rules"
+  },
+  {
+    "label": "epochCap",
+    "slot": "15",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "trustCap",
+    "slot": "16",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "raiseCap",
+    "slot": "17",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "epochStart",
+    "slot": "18",
+    "offset": 0,
+    "type": "uint64"
+  },
+  {
+    "label": "vouchedThisEpoch",
+    "slot": "19",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "trustedThisEpoch",
+    "slot": "20",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "raisedThisEpoch",
+    "slot": "21",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "inviters",
+    "slot": "22",
+    "offset": 0,
+    "type": "mapping(address => bool)"
+  },
+  {
+    "label": "inviteUsed",
+    "slot": "23",
+    "offset": 0,
+    "type": "mapping(bytes32 => bool)"
+  },
+  {
+    "label": "firstLined",
+    "slot": "24",
+    "offset": 0,
+    "type": "mapping(uint256 => bool)"
+  },
+  {
+    "label": "lineAt",
+    "slot": "25",
+    "offset": 0,
+    "type": "mapping(uint256 => uint64)"
+  },
+  {
+    "label": "lineOwner",
+    "slot": "26",
+    "offset": 0,
+    "type": "mapping(uint256 => address)"
+  },
+  {
+    "label": "lineBonded",
+    "slot": "27",
+    "offset": 0,
+    "type": "mapping(uint256 => bool)"
+  },
+  {
+    "label": "pendingStake",
+    "slot": "28",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "totalToReserve",
+    "slot": "29",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "totalStaked",
+    "slot": "30",
+    "offset": 0,
+    "type": "uint256"
+  },
+  {
+    "label": "totalCollected",
+    "slot": "31",
+    "offset": 0,
+    "type": "uint256"
+  }
+]
