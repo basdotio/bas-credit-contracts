@@ -1,0 +1,11 @@
+BAS Credit contracts
+
+Parts of this repository are ported from Priors (https://github.com/priors-agents/priors),
+commit f1eca46 (2026-11-29), released under the MIT License. The unmodified upstream files
+are kept under upstream/priors-f1eca46/ for comparison; files under src/ that derive from
+them keep the upstream copyright notice and say which upstream file they come from.
+
+Vendored dependencies under lib/ (copied, not submodules):
+  - OpenZeppelin Contracts 5.4.0 (MIT)
+  - OpenZeppelin Contracts Upgradeable 5.4.0 (MIT)
+  - forge-std 1.10.0 (MIT / Apache-2.0)
