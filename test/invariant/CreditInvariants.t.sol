@@ -10,10 +10,23 @@ import {MockIdentityRegistry} from "../../src/mocks/MockIdentityRegistry.sol";
 import {Base} from "../Base.t.sol";
 
 /// @notice Drives the system with random lines, loans, repayments, defaults, raises, trims, transfers, reclaims,
-///         freezes and cap changes. Checks I-6, I-9 and I-10 inline (they are about transitions), the rest as
-///         invariants over the state.
+///         freezes and cap changes. I-6, I-9 and I-10 are about transitions: the handler checks them after each
+///         action and records the first one broken in `violated` / `violation`, which an invariant then asserts.
+///         An assertion inside a handler is only a reverted call, and with `fail_on_revert = false` some forge
+///         versions (1.6.0-nightly here) drop it silently; a recorded flag is reported by every version.
 contract CreditHandler is Test {
     uint256 internal constant U = 1e18;
+
+    /// @dev The treasury's epoch counters, read before an action to tell which ones it touched.
+    struct Counters {
+        uint256 epochStart;
+        uint256 vouched;
+        uint256 trusted;
+        uint256 raised;
+    }
+
+    bool public violated;
+    string public violation; // the first transition check that failed
 
     CreditPool internal pool;
     TreasurySponsor internal treasury;
@@ -74,12 +87,44 @@ contract CreditHandler is Test {
     modifier checkPrice() {
         _;
         uint256 p = pool.convertToAssets(1e18);
-        assertGe(p, lastPrice, "I-6 share price fell");
+        if (p < lastPrice) {
+            _flag(string.concat("I-6 share price fell: ", vm.toString(lastPrice), " -> ", vm.toString(p)));
+        }
         lastPrice = p;
     }
 
     function _now() internal view returns (uint256) {
         return vm.getBlockTimestamp();
+    }
+
+    function _flag(string memory what) internal {
+        if (violated) return;
+        violated = true;
+        violation = what;
+    }
+
+    function _expectLe(uint256 value, uint256 cap, string memory what) internal {
+        if (value > cap) _flag(string.concat(what, ": ", vm.toString(value), " > ", vm.toString(cap)));
+    }
+
+    function _counters() internal view returns (Counters memory c) {
+        c = Counters({
+            epochStart: treasury.epochStart(),
+            vouched: treasury.vouchedThisEpoch(),
+            trusted: treasury.trustedThisEpoch(),
+            raised: treasury.raisedThisEpoch()
+        });
+    }
+
+    /// @dev I-9: a counter the action touched is within its cap. Only touched ones: the guardian may lower a cap below
+    ///      what the epoch has already used, which leaves no room but is no violation. "Touched" means changed (a new
+    ///      epoch zeroes a counter before adding, so it need not grow) or rewritten by an epoch roll.
+    function _checkCaps(Counters memory before) internal {
+        Counters memory a = _counters();
+        bool rolled = a.epochStart != before.epochStart;
+        if (rolled || a.vouched != before.vouched) _expectLe(a.vouched, treasury.epochCap(), "I-9 epoch");
+        if (rolled || a.trusted != before.trusted) _expectLe(a.trusted, treasury.trustCap(), "I-9 trust");
+        if (rolled || a.raised != before.raised) _expectLe(a.raised, treasury.raiseCap(), "I-9 raise");
     }
 
     function openLine(uint256 seed, bool bonded, bool second) external checkPrice {
@@ -108,10 +153,9 @@ contract CreditHandler is Test {
             deadline: _now() + 1 hours
         });
         (v, r, s) = vm.sign(pk, pool.consentDigest(c));
+        Counters memory before = _counters();
         try treasury.firstLine(id, amount, bonded, expiry, inv, c, abi.encodePacked(r, s, v)) {
-            // I-9: a counter that just grew is within its cap
-            assertLe(treasury.vouchedThisEpoch(), treasury.epochCap(), "I-9 epoch");
-            assertLe(treasury.trustedThisEpoch(), treasury.trustCap(), "I-9 trust");
+            _checkCaps(before);
             opened++;
         } catch {}
         seed;
@@ -129,8 +173,8 @@ contract CreditHandler is Test {
             loans.push(loanId);
             borrowed++;
             // I-10: a bonded line only lends to its consenting owner, on that owner's own bond
-            assertEq(treasury.lineOwner(id), owner, "I-10 owner");
-            if (treasury.lineBonded(id)) assertEq(bond.bonds(id).depositor, owner, "I-10 bond");
+            if (treasury.lineOwner(id) != owner) _flag("I-10 owner");
+            if (treasury.lineBonded(id) && bond.bonds(id).depositor != owner) _flag("I-10 bond");
         } catch {}
     }
 
@@ -165,9 +209,10 @@ contract CreditHandler is Test {
 
     function raise(uint256 i) external checkPrice {
         if (agents.length == 0) return;
+        Counters memory before = _counters(); // read before the prank, which the next call uses up
         vm.prank(keeper);
         try treasury.raise(agents[i % agents.length]) {
-            assertLe(treasury.raisedThisEpoch(), treasury.raiseCap(), "I-9 raise");
+            _checkCaps(before);
             raised++;
         } catch {}
     }
@@ -252,6 +297,28 @@ contract CreditInvariants is Base {
         assertEq(handler.capsLowered(), 1);
         assertEq(handler.borrowed(), 5);
         assertEq(handler.repaid(), 3);
+        assertFalse(handler.violated(), handler.violation());
+    }
+
+    /// @notice Regression for the shrunk CI sequence that reported "I-9 trust: 55e18 > 50e18" (fuzz seed
+    ///         0xacb2fc91...5227). The guardian may lower a cap below what the epoch has used; a bonded line opened
+    ///         afterwards spends the epoch cap only, so the trust counter it did not touch must not be checked.
+    function test_bondedLineAfterCapsLoweredBelowUseIsNoViolation() public {
+        handler.openLine(0, false, true); // unbonded 25 U: trust used 25
+        handler.openLine(0, false, false); // unbonded 5 U: trust used 30
+        handler.openLine(0, false, true); // unbonded 25 U: trust used 55
+        handler.lowerCaps(0); // i % 13 == 0: every cap halved, trust 100 -> 50, below the 55 used
+        assertEq(treasury.trustCap(), 50 * U);
+        handler.openLine(0, true, false); // bonded 5 U
+        assertEq(handler.opened(), 4);
+        assertEq(treasury.trustedThisEpoch(), 55 * U, "trust counter untouched by the bonded line");
+        assertEq(treasury.vouchedThisEpoch(), 60 * U);
+        assertFalse(handler.violated(), handler.violation());
+    }
+
+    // I-6, I-9, I-10, checked by the handler after each action
+    function invariant_transitionChecksHold() public view {
+        assertFalse(handler.violated(), handler.violation());
     }
 
     // I-1
