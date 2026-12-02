@@ -18,6 +18,10 @@ jobs:
         run: python3 tools/check.py sizes
       - name: Storage layout is append-only (CT-20)
         run: python3 tools/check.py layout
+      - name: ABI matches the frozen abi/*.json (C10)
+        run: python3 tools/check.py abi
+      - name: Unit tests of tools/check.py
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Tests (unit, ported upstream, invariants)
         run: forge test
       - name: Fork gas check (CT-24)

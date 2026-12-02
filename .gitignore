@@ -5,3 +5,4 @@ broadcast/
 .env.*
 !.env.example
 deployments/31337.json
+__pycache__/
