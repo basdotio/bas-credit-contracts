@@ -40,6 +40,44 @@ the target call uses up the cheatcode: read values first.
 | `test/invariant/` | I-1 to I-11 on our system |
 | `test/upstream/` | Priors' pool, pool invariant, bond, treasury and treasury invariant suites, ported |
 | `test/fork/` | gas on a BSC mainnet fork with the real $U and ERC-8004 registry |
+| `test/UpgradeScript.t.sol` | `script/Deploy.s.sol`, then `script/Upgrade.s.sol` and the Safe's timelock calls |
+
+## Upgrades (spec F-12)
+
+The pool and the treasury sit behind OZ 5 transparent proxies. Each proxy created its own `ProxyAdmin`, owned by
+the 48-hour `TimelockController`, whose only proposer and executor is the Safe. `script/Upgrade.s.sol` deploys the
+new implementation and writes the Safe's two timelock calls; it sends nothing on the Safe's behalf.
+
+1. On the commit to deploy, check that storage only appends (CT-20, CT-20b), and for the pool that `getAgent` only
+   gained fields at the end (P-0: the bond and the lens are not upgradeable and decode it):
+
+   ```bash
+   python3 tools/check.py layout   # compares `forge inspect` with storage-layout/<Contract>.json, the deployed layout
+   ```
+
+2. Deploy the implementation and generate the calls (the key only pays for the implementation):
+
+   ```bash
+   TARGET=pool forge script script/Upgrade.s.sol --rpc-url bsc --broadcast --account <deployer keystore>
+   ```
+
+   | Variable | |
+   |---|---|
+   | `TARGET` | `pool` or `treasury` (required) |
+   | `INIT_DATA` | calldata for `upgradeAndCall`, for example a reinitializer; default empty |
+   | `SALT` | timelock salt (bytes32), default 0; change it to schedule the same call again |
+   | `PREDECESSOR` | timelock operation that must execute first (bytes32), default 0 |
+
+   The script reads `deployments/<chainid>.json`, takes the `ProxyAdmin` from the proxy's ERC-1967 admin slot and
+   refuses unless the timelock owns it, and takes the delay from the timelock's `getMinDelay()`. It prints the plan
+   and writes it to `deployments/<chainid>-upgrade-<target>-<timestamp>.json`: proxy, ProxyAdmin, old and new
+   implementation, `upgradeCall` (`upgradeAndCall(proxy, newImpl, initData)`), predecessor, salt, delay,
+   `operationId`, and the two transactions `schedule` and `execute`, each `{to: timelock, value: 0, data}`.
+
+3. The Safe sends `schedule` to the timelock, and publishes the new implementation's source, the layout check and
+   the change notes. To fix a bug, the Safe pauses the pool first.
+4. Once `delay` has passed (48 hours on mainnet), the Safe sends `execute`. Then refresh the snapshots with
+   `python3 tools/check.py layout --update` and commit them with the deployment record.
 
 Dependencies are vendored under `lib/`. Solidity 0.8.26 is required; with a local binary,
 add `--use /path/to/solc-0.8.26 --offline`.
