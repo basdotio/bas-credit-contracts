@@ -2,7 +2,10 @@
 
 Credit lines for ERC-8004 agents on BNB Smart Chain, settled in $U. Every line is 100% backed by a
 sponsor's locked pool shares; lenders never take a loan loss. Ported from Priors (see NOTICE) with
-the changes listed in the spec (`doc/20261201_bsc-agent-credit-spec.md` in the dai workspace, §4).
+the changes listed in the BAS Credit design spec (§4; the spec is not part of this repository).
+
+**Not audited.** These contracts have had no third-party audit. Comments that cite an audit or a review
+(for example "upstream audit 2026-10-10 H1") refer to the upstream pool's, kept next to the logic they describe.
 
 | Contract | Upgradeable | Role |
 |---|---|---|

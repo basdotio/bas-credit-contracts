@@ -39,7 +39,7 @@ interface ITreasuryRoot {
 ///         `unusedAfter` seconds have passed since the deposit (longer than any invite lives). The bond covers the
 ///         line for as long as the line is open: InviteBond also released it after the treasury's `minQualified`
 ///         qualified loans with the line still open, so an owner could take the bond back, borrow the line and
-///         default for a net gain of one line (audit 2026-10-10 H1). No record of repayments brings it back here,
+///         default for a net gain of one line (upstream audit 2026-10-10 H1). No record of repayments brings it back here,
 ///         and no treasury rule is read to decide it.
 ///
 ///         Slashed (anyone may call, the asset goes to `beneficiary`) once the pool has marked the agent defaulted.
@@ -116,7 +116,7 @@ contract InviteBond is ReentrancyGuard {
     ///
     ///         Only on an agent the treasury sponsors, or that nobody sponsors: the bond is there for the treasury's
     ///         line. Posted under another sponsor's line, it could be slashed for a default on that line, after a sale
-    ///         a buyer's (review 2026-10-14). An agent on another sponsor's line leaves it first (the pool's `leave`).
+    ///         a buyer's (upstream review 2026-10-14). An agent on another sponsor's line leaves it first (the pool's `leave`).
     ///
     ///         One bond per agent. If the agent changed hands since its bond was posted, the new owner's deposit
     ///         replaces it: the old bond goes back to its depositor in the same transaction, so the agent stays
@@ -212,7 +212,7 @@ contract InviteBond is ReentrancyGuard {
     // Internals
     // ------------------------------------------------------------------
 
-    /// The bond covers the line for as long as the line is open (audit 2026-10-10 H1): no record of qualified loans,
+    /// The bond covers the line for as long as the line is open (upstream audit 2026-10-10 H1): no record of qualified loans,
     /// however long, brings it back while the agent could still borrow on the line and default. It comes back once
     /// the agent holds no line (its owner's `leave`, a reclaim, or a line never opened) with no loan open, and
     /// `unusedAfter` past the deposit (longer than any invite lives, so a bond cannot be taken back between an
