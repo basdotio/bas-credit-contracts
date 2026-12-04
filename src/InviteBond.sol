@@ -15,7 +15,7 @@ interface ITreasuryRoot {
 /// @title InviteBond
 /// @notice Ported from Priors InviteBond (f1eca46, MIT) with its logic unchanged. Only the references changed:
 ///         the pool type is CreditPool, the treasury is read through the minimal ITreasuryRoot below, and the
-///         asset is called `asset` instead of `asset`. Not upgradeable, no owner: every parameter is fixed at deploy.
+///         asset is called `asset` instead of `usdg`. Not upgradeable, no owner: every parameter is fixed at deploy.
 ///
 /// @notice InviteBond (src/InviteBond.sol) with one rule added: a bond is posted only on an agent with no loan open,
 ///         a first bond and a replacement alike. Deployed with TreasurySponsorV5, which reads it.
@@ -34,7 +34,7 @@ interface ITreasuryRoot {
 ///         the agent's line is closed, and to `beneficiary` if the agent defaults. With the bond equal to the first
 ///         line, borrowing a first line and walking away nets the borrower nothing.
 ///
-///         Released (anyone may call, the of the asset goes to the depositor) when the agent has not defaulted, has no
+///         Released (anyone may call, the asset goes to the depositor) when the agent has not defaulted, has no
 ///         loan open, holds no line at all (its owner's `leave`, a reclaim, or a line never opened), and
 ///         `unusedAfter` seconds have passed since the deposit (longer than any invite lives). The bond covers the
 ///         line for as long as the line is open: InviteBond also released it after the treasury's `minQualified`
@@ -42,7 +42,7 @@ interface ITreasuryRoot {
 ///         default for a net gain of one line (audit 2026-10-10 H1). No record of repayments brings it back here,
 ///         and no treasury rule is read to decide it.
 ///
-///         Slashed (anyone may call, the of the asset goes to `beneficiary`) once the pool has marked the agent defaulted.
+///         Slashed (anyone may call, the asset goes to `beneficiary`) once the pool has marked the agent defaulted.
 ///         A defaulted agent can never be released, and an agent past due still has its loan open, so the
 ///         depositor cannot take the bond back ahead of the mark.
 ///
