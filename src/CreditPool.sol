@@ -15,7 +15,8 @@ import {PoolLib} from "./libraries/PoolLib.sol";
 /// @notice Credit for ERC-8004 agents in which every line is 100% backed, settled in one ERC-20 asset ($U on BSC).
 ///         Ported from Priors `CreditPoolV2` (commit f1eca46, MIT; see NOTICE). Changes against upstream, by the
 ///         spec's numbering (§4.2):
-///           P-0  upgradeable behind a transparent proxy; plain storage, append-only; loans in a mapping
+///           P-0  upgradeable behind a transparent proxy; plain storage, append-only (`Agent` and `Loan`: static
+///                types only, at the end); loans in a mapping
 ///           P-1  amounts scale with the asset's decimals (`UNIT`)
 ///           P-2  the v1 pool, its import and every v1 check removed
 ///           P-3  EIP-712 domain "BAS Credit" / "1", computed from constants (no EIP712Upgradeable: code size)
@@ -85,8 +86,12 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
     }
 
     /// @dev External interface constraint (spec P-0): InviteBond and CreditLens are not upgradeable and decode
-    ///      `getAgent` with this layout. An upgrade may only append fields at the end and must keep the meaning of
+    ///      `getAgent` with this layout. An upgrade may only append fields at the end, and only static types (uint*,
+    ///      int*, bool, address, bytesN, or fixed-size structs and arrays of those). A dynamic type (string, bytes, a
+    ///      dynamic array) switches the return encoding to offsets, and the deployed InviteBond and CreditLens then
+    ///      revert when they decode it (CT-20 follow-up, 2026-12-04). It must keep the type, order and meaning of
     ///      every existing field, and must keep `asset()`, `registry()`, `ownerDefaults()` and `custodian()`.
+    ///      `tools/check.py layout` checks the members of `Agent` and `Loan`.
     struct Agent {
         bool enrolled;
         bool isRoot;
@@ -110,6 +115,11 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         uint256 dollarSecondsRepaid;
     }
 
+    /// @dev Returned by `getLoan` and stored in a mapping (spec P-0): an upgrade may only append fields at the end,
+    ///      and only static types (uint*, int*, bool, address, bytesN, or fixed-size structs and arrays of those).
+    ///      A dynamic type (string, bytes, a dynamic array) switches the return encoding to offsets, which breaks
+    ///      every deployed caller that decodes it (CT-20 follow-up, 2026-12-04). `tools/check.py layout` checks the
+    ///      members of `Agent` and `Loan`.
     struct Loan {
         uint256 agentId;
         uint256 sponsorId;
@@ -1071,6 +1081,8 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         return params;
     }
 
+    /// @dev The deployed InviteBond and CreditLens decode this return value: `Agent` may only grow at the end, by
+    ///      static types only (see `Agent`; spec P-0).
     function getAgent(uint256 id) external view returns (Agent memory) {
         return _agents[id];
     }

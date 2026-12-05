@@ -1,218 +1,550 @@
-[
-  {
-    "label": "asset",
-    "slot": "0",
-    "offset": 0,
-    "type": "contract IERC20"
-  },
-  {
-    "label": "UNIT",
-    "slot": "1",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "registry",
-    "slot": "2",
-    "offset": 0,
-    "type": "contract IERC8004Identity"
-  },
-  {
-    "label": "params",
-    "slot": "3",
-    "offset": 0,
-    "type": "struct CreditPool.Params"
-  },
-  {
-    "label": "guardian",
-    "slot": "12",
-    "offset": 0,
-    "type": "address"
-  },
-  {
-    "label": "pausedUntil",
-    "slot": "12",
-    "offset": 20,
-    "type": "uint64"
-  },
-  {
-    "label": "seeded",
-    "slot": "12",
-    "offset": 28,
-    "type": "bool"
-  },
-  {
-    "label": "poolLiquidity",
-    "slot": "13",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "totalPrincipalOut",
-    "slot": "14",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "totalShares",
-    "slot": "15",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "reserve",
-    "slot": "16",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "unclaimedSponsorFees",
-    "slot": "17",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "totalFeesEarned",
-    "slot": "18",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "totalSlashed",
-    "slot": "19",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "totalBadDebt",
-    "slot": "20",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "feeLocked",
-    "slot": "21",
-    "offset": 0,
-    "type": "mapping(uint256 => uint256)"
-  },
-  {
-    "label": "shares",
-    "slot": "22",
-    "offset": 0,
-    "type": "mapping(address => uint256)"
-  },
-  {
-    "label": "lastDepositAt",
-    "slot": "23",
-    "offset": 0,
-    "type": "mapping(address => uint64)"
-  },
-  {
-    "label": "rootShares",
-    "slot": "24",
-    "offset": 0,
-    "type": "mapping(uint256 => uint256)"
-  },
-  {
-    "label": "hook",
-    "slot": "25",
-    "offset": 0,
-    "type": "mapping(uint256 => address)"
-  },
-  {
-    "label": "pendingHook",
-    "slot": "26",
-    "offset": 0,
-    "type": "mapping(uint256 => address)"
-  },
-  {
-    "label": "hookEta",
-    "slot": "27",
-    "offset": 0,
-    "type": "mapping(uint256 => uint64)"
-  },
-  {
-    "label": "_agents",
-    "slot": "28",
-    "offset": 0,
-    "type": "mapping(uint256 => struct CreditPool.Agent)"
-  },
-  {
-    "label": "delegateOf",
-    "slot": "29",
-    "offset": 0,
-    "type": "mapping(uint256 => address)"
-  },
-  {
-    "label": "_delegateOwner",
-    "slot": "30",
-    "offset": 0,
-    "type": "mapping(uint256 => address)"
-  },
-  {
-    "label": "nonces",
-    "slot": "31",
-    "offset": 0,
-    "type": "mapping(uint256 => uint256)"
-  },
-  {
-    "label": "sponsorFees",
-    "slot": "32",
-    "offset": 0,
-    "type": "mapping(uint256 => uint256)"
-  },
-  {
-    "label": "feesFrom",
-    "slot": "33",
-    "offset": 0,
-    "type": "mapping(uint256 => mapping(uint256 => uint256))"
-  },
-  {
-    "label": "ownerDefaults",
-    "slot": "34",
-    "offset": 0,
-    "type": "mapping(address => uint256)"
-  },
-  {
-    "label": "custodian",
-    "slot": "35",
-    "offset": 0,
-    "type": "mapping(address => bool)"
-  },
-  {
-    "label": "_loans",
-    "slot": "36",
-    "offset": 0,
-    "type": "mapping(uint256 => struct CreditPool.Loan)"
-  },
-  {
-    "label": "_loanCount",
-    "slot": "37",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "depositCap",
-    "slot": "38",
-    "offset": 0,
-    "type": "uint256"
-  },
-  {
-    "label": "openDeposits",
-    "slot": "39",
-    "offset": 0,
-    "type": "bool"
-  },
-  {
-    "label": "depositor",
-    "slot": "40",
-    "offset": 0,
-    "type": "mapping(address => bool)"
-  },
-  {
-    "label": "_loansOf",
-    "slot": "41",
-    "offset": 0,
-    "type": "mapping(uint256 => uint256[])"
+{
+  "storage": [
+    {
+      "label": "asset",
+      "slot": "0",
+      "offset": 0,
+      "type": "contract IERC20"
+    },
+    {
+      "label": "UNIT",
+      "slot": "1",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "registry",
+      "slot": "2",
+      "offset": 0,
+      "type": "contract IERC8004Identity"
+    },
+    {
+      "label": "params",
+      "slot": "3",
+      "offset": 0,
+      "type": "struct CreditPool.Params"
+    },
+    {
+      "label": "guardian",
+      "slot": "12",
+      "offset": 0,
+      "type": "address"
+    },
+    {
+      "label": "pausedUntil",
+      "slot": "12",
+      "offset": 20,
+      "type": "uint64"
+    },
+    {
+      "label": "seeded",
+      "slot": "12",
+      "offset": 28,
+      "type": "bool"
+    },
+    {
+      "label": "poolLiquidity",
+      "slot": "13",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "totalPrincipalOut",
+      "slot": "14",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "totalShares",
+      "slot": "15",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "reserve",
+      "slot": "16",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "unclaimedSponsorFees",
+      "slot": "17",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "totalFeesEarned",
+      "slot": "18",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "totalSlashed",
+      "slot": "19",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "totalBadDebt",
+      "slot": "20",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "feeLocked",
+      "slot": "21",
+      "offset": 0,
+      "type": "mapping(uint256 => uint256)"
+    },
+    {
+      "label": "shares",
+      "slot": "22",
+      "offset": 0,
+      "type": "mapping(address => uint256)"
+    },
+    {
+      "label": "lastDepositAt",
+      "slot": "23",
+      "offset": 0,
+      "type": "mapping(address => uint64)"
+    },
+    {
+      "label": "rootShares",
+      "slot": "24",
+      "offset": 0,
+      "type": "mapping(uint256 => uint256)"
+    },
+    {
+      "label": "hook",
+      "slot": "25",
+      "offset": 0,
+      "type": "mapping(uint256 => address)"
+    },
+    {
+      "label": "pendingHook",
+      "slot": "26",
+      "offset": 0,
+      "type": "mapping(uint256 => address)"
+    },
+    {
+      "label": "hookEta",
+      "slot": "27",
+      "offset": 0,
+      "type": "mapping(uint256 => uint64)"
+    },
+    {
+      "label": "_agents",
+      "slot": "28",
+      "offset": 0,
+      "type": "mapping(uint256 => struct CreditPool.Agent)"
+    },
+    {
+      "label": "delegateOf",
+      "slot": "29",
+      "offset": 0,
+      "type": "mapping(uint256 => address)"
+    },
+    {
+      "label": "_delegateOwner",
+      "slot": "30",
+      "offset": 0,
+      "type": "mapping(uint256 => address)"
+    },
+    {
+      "label": "nonces",
+      "slot": "31",
+      "offset": 0,
+      "type": "mapping(uint256 => uint256)"
+    },
+    {
+      "label": "sponsorFees",
+      "slot": "32",
+      "offset": 0,
+      "type": "mapping(uint256 => uint256)"
+    },
+    {
+      "label": "feesFrom",
+      "slot": "33",
+      "offset": 0,
+      "type": "mapping(uint256 => mapping(uint256 => uint256))"
+    },
+    {
+      "label": "ownerDefaults",
+      "slot": "34",
+      "offset": 0,
+      "type": "mapping(address => uint256)"
+    },
+    {
+      "label": "custodian",
+      "slot": "35",
+      "offset": 0,
+      "type": "mapping(address => bool)"
+    },
+    {
+      "label": "_loans",
+      "slot": "36",
+      "offset": 0,
+      "type": "mapping(uint256 => struct CreditPool.Loan)"
+    },
+    {
+      "label": "_loanCount",
+      "slot": "37",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "depositCap",
+      "slot": "38",
+      "offset": 0,
+      "type": "uint256"
+    },
+    {
+      "label": "openDeposits",
+      "slot": "39",
+      "offset": 0,
+      "type": "bool"
+    },
+    {
+      "label": "depositor",
+      "slot": "40",
+      "offset": 0,
+      "type": "mapping(address => bool)"
+    },
+    {
+      "label": "_loansOf",
+      "slot": "41",
+      "offset": 0,
+      "type": "mapping(uint256 => uint256[])"
+    }
+  ],
+  "structs": {
+    "struct CreditPool.Agent": [
+      {
+        "label": "enrolled",
+        "slot": "0",
+        "offset": 0,
+        "type": "bool",
+        "static": true
+      },
+      {
+        "label": "isRoot",
+        "slot": "0",
+        "offset": 1,
+        "type": "bool",
+        "static": true
+      },
+      {
+        "label": "defaulted",
+        "slot": "0",
+        "offset": 2,
+        "type": "bool",
+        "static": true
+      },
+      {
+        "label": "frozen",
+        "slot": "0",
+        "offset": 3,
+        "type": "bool",
+        "static": true
+      },
+      {
+        "label": "enrolledAt",
+        "slot": "0",
+        "offset": 4,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "lastBorrowAt",
+        "slot": "0",
+        "offset": 12,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "lastRepayAt",
+        "slot": "0",
+        "offset": 20,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "sponsor",
+        "slot": "1",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "delegatedIn",
+        "slot": "2",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "delegatedOut",
+        "slot": "3",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "principalOut",
+        "slot": "4",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "activeLoans",
+        "slot": "5",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "premiumBps",
+        "slot": "6",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "premiumCap",
+        "slot": "7",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "loansRepaid",
+        "slot": "8",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "volumeRepaid",
+        "slot": "9",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "feesPaid",
+        "slot": "10",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "childrenDefaulted",
+        "slot": "11",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "qualifiedRepaid",
+        "slot": "12",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "dollarSecondsRepaid",
+        "slot": "13",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      }
+    ],
+    "struct CreditPool.Loan": [
+      {
+        "label": "agentId",
+        "slot": "0",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "sponsorId",
+        "slot": "1",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "principal",
+        "slot": "2",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "fee",
+        "slot": "3",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "sponsorCut",
+        "slot": "4",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "reserveCut",
+        "slot": "5",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "premium",
+        "slot": "6",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "owner",
+        "slot": "7",
+        "offset": 0,
+        "type": "address",
+        "static": true
+      },
+      {
+        "label": "issuedAt",
+        "slot": "7",
+        "offset": 20,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "dueAt",
+        "slot": "8",
+        "offset": 0,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "defaultableAt",
+        "slot": "8",
+        "offset": 8,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "minScoreTerm",
+        "slot": "8",
+        "offset": 16,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "closedAt",
+        "slot": "8",
+        "offset": 24,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "status",
+        "slot": "9",
+        "offset": 0,
+        "type": "enum CreditPool.LoanStatus",
+        "static": true
+      }
+    ],
+    "struct CreditPool.Params": [
+      {
+        "label": "minLoan",
+        "slot": "0",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "maxLoan",
+        "slot": "1",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "minTerm",
+        "slot": "2",
+        "offset": 0,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "maxTerm",
+        "slot": "2",
+        "offset": 8,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "grace",
+        "slot": "2",
+        "offset": 16,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "minScoreTerm",
+        "slot": "2",
+        "offset": 24,
+        "type": "uint64",
+        "static": true
+      },
+      {
+        "label": "feeBps",
+        "slot": "3",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "sponsorFeeBps",
+        "slot": "4",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "protocolFeeBps",
+        "slot": "5",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "minStake",
+        "slot": "6",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "maxUtilizationBps",
+        "slot": "7",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      },
+      {
+        "label": "keeperBounty",
+        "slot": "8",
+        "offset": 0,
+        "type": "uint256",
+        "static": true
+      }
+    ]
   }
-]
+}
