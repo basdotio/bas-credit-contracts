@@ -2,7 +2,9 @@
 """CI checks for the contracts (spec CT-20, CT-23; ABI freeze, exec plan C10).
 
   python3 tools/check.py sizes            CreditPool runtime < 24,576 bytes (EIP-170)
-  python3 tools/check.py layout           storage layouts of CreditPool and TreasurySponsor only append to the snapshot
+  python3 tools/check.py layout           storage layouts of CreditPool and TreasurySponsor only append to the snapshot,
+                                          variables and the members of every struct they reach (Agent and Loan:
+                                          appended members must be static types, spec P-0)
   python3 tools/check.py layout --update  rewrite the snapshots under storage-layout/
   python3 tools/check.py abi              every abi/<Contract>.json equals the ABI the current source compiles to
 
@@ -27,13 +29,99 @@ def sizes():
         sys.exit("CreditPool exceeds the EIP-170 limit")
 
 
-def layout_of(name):
-    data = json.loads(forge("inspect", name, "storageLayout", "--json"))
+# Structs that deployed, non-upgradeable contracts decode from the pool (spec P-0): InviteBond and CreditLens decode
+# `getAgent`, and `getLoan` returns `Loan`. Their members may only be appended, and only with static types: a dynamic
+# member (string, bytes, a dynamic array) switches the return encoding to offsets and the decoders revert.
+STATIC_APPEND_ONLY = {"struct CreditPool.Agent", "struct CreditPool.Loan"}
+
+
+def _label(types, tid):
+    return (types.get(tid) or {}).get("label", tid)
+
+
+def _is_static(types, tid):
+    """Whether a value of type `tid` is ABI-encoded in place: no string, bytes, dynamic array or mapping inside."""
+    t = types.get(tid) or {}
+    if t.get("encoding") != "inplace":
+        return False
+    if t.get("members"):
+        return all(_is_static(types, m["type"]) for m in t["members"])
+    if t.get("base"):
+        return _is_static(types, t["base"])
+    return True
+
+
+def _structs(types, tid, out):
+    """Add every struct reachable from type `tid` to `out`, keyed by label (type ids carry AST numbers that change
+    between compiles), with its members in order."""
+    t = types.get(tid) or {}
+    label = t.get("label", "")
+    if t.get("members") and label.startswith("struct ") and label not in out:
+        out[label] = [
+            {"label": m["label"], "slot": m["slot"], "offset": m["offset"], "type": _label(types, m["type"]),
+             "static": _is_static(types, m["type"])}
+            for m in t["members"]
+        ]
+        for m in t["members"]:
+            _structs(types, m["type"], out)
+    for k in ("key", "value", "base"):
+        if t.get(k):
+            _structs(types, t[k], out)
+    return out
+
+
+def parse_layout(data):
+    """`forge inspect <C> storageLayout --json` -> {"storage": [variables], "structs": {label: [members]}}."""
     types = data.get("types") or {}
-    return [
-        {"label": e["label"], "slot": e["slot"], "offset": e["offset"], "type": types.get(e["type"], {}).get("label", e["type"])}
+    storage = [
+        {"label": e["label"], "slot": e["slot"], "offset": e["offset"], "type": _label(types, e["type"])}
         for e in data["storage"]
     ]
+    structs = {}
+    for e in data["storage"]:
+        _structs(types, e["type"], structs)
+    return {"storage": storage, "structs": dict(sorted(structs.items()))}
+
+
+def layout_of(name):
+    return parse_layout(json.loads(forge("inspect", name, "storageLayout", "--json")))
+
+
+def snapshot_of(raw):
+    """A snapshot as `layout --update` writes it. The old format, a bare list of variables, records no structs."""
+    return {"storage": raw, "structs": {}} if isinstance(raw, list) else raw
+
+
+def _member(m):
+    return {k: m[k] for k in ("label", "type", "slot", "offset")}
+
+
+def compare_layouts(name, before, now):
+    """Why `now` is not an append-only extension of the snapshot `before`, one line per problem; empty if it is."""
+    problems = []
+    old_vars, new_vars = before["storage"], now["storage"]
+    if len(new_vars) < len(old_vars):
+        problems.append(f"{name}: {len(old_vars) - len(new_vars)} variable(s) removed")
+    for i, old in enumerate(old_vars[: len(new_vars)]):
+        if old != new_vars[i]:
+            problems.append(f"{name}: variable {i} changed: {old} -> {new_vars[i]}")
+    for label, old_members in before.get("structs", {}).items():
+        cur = now["structs"].get(label)
+        if cur is None:
+            problems.append(f"{name}: {label} is no longer in the layout")
+            continue
+        if len(cur) < len(old_members):
+            problems.append(f"{name}: {label}: {len(old_members) - len(cur)} member(s) removed")
+        for i, old in enumerate(old_members[: len(cur)]):
+            if _member(old) != _member(cur[i]):
+                problems.append(f"{name}: {label} member {i} changed: {_member(old)} -> {_member(cur[i])} "
+                                "(members may only be appended at the end)")
+        if label in STATIC_APPEND_ONLY:
+            for m in cur[len(old_members):]:
+                if not m.get("static", True):
+                    problems.append(f"{name}: {label}: appended member `{m['label']}` is `{m['type']}`, not a static "
+                                    "type; the deployed InviteBond and CreditLens would revert decoding it (spec P-0)")
+    return problems
 
 
 def layout(update):
@@ -44,18 +132,17 @@ def layout(update):
         now = layout_of(name)
         if update or not os.path.exists(path):
             json.dump(now, open(path, "w"), indent=2)
-            print(f"{name}: snapshot written ({len(now)} variables)")
+            print(f"{name}: snapshot written ({len(now['storage'])} variables, {len(now['structs'])} structs)")
             continue
-        before = json.load(open(path))
-        if len(now) < len(before):
-            print(f"{name}: {len(before) - len(now)} variable(s) removed")
+        before = snapshot_of(json.load(open(path)))
+        problems = compare_layouts(name, before, now)
+        for p in problems:
+            print(p)
+        if problems:
             failed = True
-        for i, old in enumerate(before[: len(now)]):
-            if old != now[i]:
-                print(f"{name}: variable {i} changed: {old} -> {now[i]}")
-                failed = True
-        if not failed:
-            print(f"{name}: layout ok ({len(before)} kept, {len(now) - len(before)} appended)")
+        else:
+            print(f"{name}: layout ok ({len(before['storage'])} kept, {len(now['storage']) - len(before['storage'])} "
+                  f"appended; {len(before.get('structs', {}))} structs checked member by member)")
     if failed:
         sys.exit("storage layout is not append-only")
 
