@@ -7,7 +7,10 @@ import {ScoreLib} from "./libraries/ScoreLib.sol";
 /// @title CreditLens
 /// @notice Read-only views over CreditPool, kept out of the pool for code size. Ported from Priors CreditLensV2
 ///         (f1eca46, MIT) with its own report struct instead of the v1 pool's. Not upgradeable: it decodes the pool's
-///         `getAgent` layout, which a pool upgrade may only extend at the end (spec P-0).
+///         `getAgent` layout, which a pool upgrade may only extend at the end, and only with static types (uint*,
+///         int*, bool, address, bytesN, or fixed-size structs and arrays of those). A dynamic type (string, bytes, a
+///         dynamic array) switches the return encoding to offsets and makes this contract and InviteBond revert when
+///         they decode `getAgent` (spec P-0; CT-20 follow-up, 2026-12-04).
 contract CreditLens {
     struct CreditReport {
         bool enrolled;
