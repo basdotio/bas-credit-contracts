@@ -3,13 +3,29 @@
   "bond": "0x126f5f88183350af8074901663F9e4BD1e65892F",
   "lens": "0x032C5d975793F3a4D50FfDddee0d3819994A6437",
   "pool": "0xD219476E83C4b9A1901A01C8b95171F1403cfF85",
-  "poolImpl": "0x2Ea425f923F7a946b8BC363b288375350fA95dcf",
+  "poolImpl": "0x16C1210555636c2c313a039e9F36bA7A82Db13c7",
   "poolProxyAdmin": "0x9128ed4F6EED2F4b7bB56f11FEf29061aa6cB6aF",
   "registry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
   "rootId": 3066,
   "startBlock": 146311831,
   "timelock": "0xdA5E02F31E3dD8E356CA451fbF4858aC8F119DDE",
   "treasury": "0xfD7FFa647Cd73347f2F0de940ebf144D44Cb6115",
-  "treasuryImpl": "0x93e180a2CC875b245cb8b3613D667Fe9776400Aa",
-  "treasuryProxyAdmin": "0x8d710DEb369346fe9623C5428c0653D9E9Ccd93d"
+  "treasuryImpl": "0xB2223BD8e16FF4d07CC46bE98cdefaC10b0FaF17",
+  "treasuryProxyAdmin": "0x8d710DEb369346fe9623C5428c0653D9E9Ccd93d",
+  "upgrades": [
+    {
+      "date": "2026-12-04",
+      "why": "testnet acceptance step 7 (CT-20): each proxy upgraded once, through the timelock, to an implementation that appends one empty field; all state unchanged",
+      "pool": {
+        "from": "0x2Ea425f923F7a946b8BC363b288375350fA95dcf",
+        "to": "0x16C1210555636c2c313a039e9F36bA7A82Db13c7",
+        "contract": "CreditPoolNext (test/Credit.t.sol)"
+      },
+      "treasury": {
+        "from": "0x93e180a2CC875b245cb8b3613D667Fe9776400Aa",
+        "to": "0xB2223BD8e16FF4d07CC46bE98cdefaC10b0FaF17",
+        "contract": "TreasurySponsorNext (test/Credit.t.sol)"
+      }
+    }
+  ]
 }
