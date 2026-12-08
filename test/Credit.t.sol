@@ -408,7 +408,8 @@ contract CreditTest is Base {
     }
 
     // ------------------------------------------------------------------
-    // Upgrades (CT-20, CT-20b)
+    // Upgrades (CT-20, CT-20b). CT-20 in full, with fields appended to `getAgent`'s `Agent` and a defaulted loan on
+    // the books: test/PoolUpgrade.t.sol
     // ------------------------------------------------------------------
 
     function test_poolUpgradeKeepsStateAndBondReadsIt() public {
