@@ -17,8 +17,8 @@ import {Base} from "./Base.t.sol";
 /// @notice Runs script/Deploy.s.sol, then script/Upgrade.s.sol, then the Safe's two timelock calls (spec F-12, C12).
 /// @dev Each test deploys on its own chain id so that the parallel tests write separate `deployments/<chainid>.json`
 ///      files (the scripts derive their paths from the chain id); each removes its files at the end (a failed test
-///      leaves them behind; git ignores `deployments/31337*.json`). Only one test
-///      sets the TARGET environment variable, the others pass the target as an argument: the environment is shared.
+///      leaves them behind; git ignores `deployments/31337*.json`). The deployment's inputs are passed as arguments
+///      and only one test sets the TARGET environment variable: the environment is shared.
 contract UpgradeScriptTest is Base {
     uint256 internal constant ALICE = 0xA1;
     uint256 internal constant DELAY = 48 hours; // mainnet's timelock delay; local deploys start at 0 (spec §4.6)
@@ -134,21 +134,23 @@ contract UpgradeScriptTest is Base {
     // Deploy and state
     // ------------------------------------------------------------------
 
-    /// @dev script/Deploy.s.sol with the local profile, then the timelock's delay raised to mainnet's 48 hours
-    ///      through the timelock itself, so that the upgrade has a delay to wait out.
+    /// @dev script/Deploy.s.sol with the local profile and its record, then the timelock's delay raised to mainnet's
+    ///      48 hours through the timelock itself, so that the upgrade has a delay to wait out.
     function _deploy(uint256 chainId) internal {
         chain = chainId;
         vm.chainId(chainId);
         // a real clock: at the test chain's default time 1, a timelock operation scheduled with delay 0 would read
         // as done (TimelockController marks done operations with timestamp 1)
         vm.warp(1_767_225_600);
-        vm.setEnv("PROFILE", "local");
-        vm.setEnv("SAFE", vm.toString(safe));
-        vm.setEnv("INVITER", vm.toString(inviter));
-        vm.setEnv("KEEPER", vm.toString(keeper));
-        vm.setEnv("FUND", "2000");
-        vm.setEnv("TRANSFER_OWNERSHIP", "false");
-        Deploy.Deployed memory d = new Deploy().run();
+        Deploy.Inputs memory in_;
+        in_.profile = "local";
+        in_.safe = safe;
+        in_.inviter = inviter;
+        in_.keeper = keeper;
+        in_.fundUnits = 2000;
+        Deploy script = new Deploy();
+        Deploy.Deployed memory d = script.deploy(in_);
+        script.record(); // deployments/<chainid>.json, which script/Upgrade.s.sol reads
         u = MockU(d.asset);
         registry = MockIdentityRegistry(d.registry);
         pool = CreditPool(d.pool);
