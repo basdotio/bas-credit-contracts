@@ -300,6 +300,44 @@ contract DeployScriptTest is ScriptBase {
     }
 
     // ------------------------------------------------------------------
+    // Step 12: the root's backing is what the deployer staked, or less than one unit above it
+    // ------------------------------------------------------------------
+
+    /// Once the root identity sits at the treasury's future address, that address is public, and sweep() stakes
+    /// whatever the treasury holds. One wei sent there must not stop the deployment.
+    function test_dustAtTheTreasuryAddressDoesNotStopTheDeployment() public {
+        _mainnet("deploy-dust");
+        Deploy.Inputs memory in_ = _inputs();
+        in_.rootId = _rootAtPredictedAddress();
+        usdc.mint(registry.ownerOf(in_.rootId), 1);
+        _deploy(in_);
+        assertEq(pool.freeBacking(d.rootId), 100 * U + 1, "the deployer's 100 U and the stranger's wei");
+        _cleanup();
+    }
+
+    /// A whole unit is not dust: the treasury was funded before the hand-over, which the order of spec §4.6 forbids.
+    function test_aWholeUnitAtTheTreasuryAddressStopsTheDeployment() public {
+        _mainnet("deploy-not-dust");
+        Deploy.Inputs memory in_ = _inputs();
+        in_.rootId = _rootAtPredictedAddress();
+        usdc.mint(registry.ownerOf(in_.rootId), U);
+        _deployFails(in_, "Deploy: backing");
+    }
+
+    /// The edges of the range, on one deployment that staked exactly 100 U.
+    function test_backingRangeIsFromTheStakeToLessThanOneUnitAbove() public {
+        _deployMainnet("deploy-backing-range");
+        assertEq(pool.freeBacking(d.rootId), 100 * U);
+        deployScript.checkRoot(d, 100 * U); // exactly the stake
+        deployScript.checkRoot(d, 99 * U + 1); // one wei less than a unit above
+        vm.expectRevert(bytes("Deploy: backing"));
+        deployScript.checkRoot(d, 99 * U); // a whole unit above
+        vm.expectRevert(bytes("Deploy: backing"));
+        deployScript.checkRoot(d, 100 * U + 1); // one wei short
+        _cleanup();
+    }
+
+    // ------------------------------------------------------------------
     // V-13: predict(), and the record
     // ------------------------------------------------------------------
 

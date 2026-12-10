@@ -103,11 +103,16 @@ What the scripts refuse, and what to do then:
   script's own `seed()`; `--slow` stops at the first failed transaction): `record()` refuses a draft whose contracts
   are not all on chain, so no record appears. Register another identity and start again from step 1. Nothing was
   funded; the half-deployed contracts are abandoned.
-- **`Deploy: backing`**: the root's backing is not exactly the 100 U the deployer staked. `sweep()` stakes whatever
-  the treasury holds, and anyone can send the asset to the treasury's future address once step 2 has made it
-  public. The run stops in its simulation, before anything is sent. Register another identity and start again from
-  step 1 (the deployer sends one empty transaction first, so that the address is a new one). The same dust arriving after
-  the deployment makes `BACKING` fail by that amount: read the line's `got` and `want`.
+- **`Deploy: backing`**: the root's backing is below the 100 U the deployer staked, or a whole unit or more above
+  it. `sweep()` stakes whatever the treasury holds, and anyone can send the asset to the treasury's future address
+  once step 2 has made it public. Less than 1 U of that is let through: the deployment goes on, and a line under
+  "Staked by the deployer" says how many wei the backing is higher. 1 U or more is not dust but money that arrived
+  before the hand-over: the run stops in its simulation, before anything is sent. Find out who sent it, then
+  register another identity and start again from step 1 (the deployer sends one empty transaction first, so that
+  the address is a new one).
+- **`BACKING` in `Verify`** follows the same rule: `pool.freeBacking(root)` has to be `BACKING` whole units, or above
+  that by less than 1 U (the line then prints by how many wei). A wei short fails, and so does 1 U or more above;
+  the failed line prints `got` and the range it wanted.
 - **`deployments/<chainid>.json already exists`**: a record of chain 56 or 97 is never replaced. To redeploy on
   testnet, move the old record away first (and with it the upgrade history it carries).
 - `Verify` reads the events from the record's `startBlock` with `eth_getLogs`, `LOG_CHUNK` blocks per request

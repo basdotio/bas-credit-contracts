@@ -125,7 +125,7 @@ contract Deploy is Config {
         require(_contains(d.poolImpl.code, d.poolLib), "Deploy: the pool implementation does not link PoolLib");
         // Not on a dry run. A broadcast simulates first, so this is a draft: record() checks it against the chain.
         if (!vm.isContext(VmSafe.ForgeContext.ScriptDryRun)) _write(d, in_.commit, _draftPath(), false);
-        _print(d, in_.transferOwnership);
+        _print(d, in_.fundUnits * UNIT, in_.transferOwnership);
     }
 
     // ------------------------------------------------------------------
@@ -295,12 +295,13 @@ contract Deploy is Config {
         require(InviteBond(d.bond).unusedAfter() == _bondUnusedAfter(profile), "Deploy: bond window");
     }
 
-    /// @dev 12. The root is enrolled behind exactly what the deployer staked, and the timelock owns both ProxyAdmins.
+    /// @dev 12. The root is enrolled behind what the deployer staked (see `_backingIs` for a stranger's dust), and the
+    ///      timelock owns both ProxyAdmins.
     function _checkRoot(Deployed memory d, uint256 staked) internal view {
         CreditPool pool = CreditPool(d.pool);
         require(pool.getAgent(d.rootId).isRoot, "Deploy: root");
         require(pool.hook(d.rootId) == d.treasury, "Deploy: hook");
-        require(pool.freeBacking(d.rootId) == staked, "Deploy: backing");
+        require(_backingIs(pool.freeBacking(d.rootId), staked), "Deploy: backing");
         d.poolProxyAdmin = _proxyAdmin(d.pool);
         d.treasuryProxyAdmin = _proxyAdmin(d.treasury);
         require(Ownable(d.poolProxyAdmin).owner() == d.timelock, "Deploy: pool ProxyAdmin owner");
@@ -419,7 +420,7 @@ contract Deploy is Config {
         return vm.serializeBytes32(k, "lens", d.lens.codehash);
     }
 
-    function _print(Deployed memory d, bool handoverStarted) internal view {
+    function _print(Deployed memory d, uint256 staked, bool handoverStarted) internal view {
         console.log("chain", block.chainid, _profileName(_profileOf(block.chainid)));
         console.log("  deployer   ", d.deployer);
         console.log("  timelock   ", d.timelock);
@@ -429,7 +430,12 @@ contract Deploy is Config {
         console.log("  lens       ", d.lens);
         console.log("  PoolLib    ", d.poolLib);
         console.log("  root id    ", d.rootId);
-        console.log("Staked by the deployer:", CreditPool(d.pool).freeBacking(d.rootId) / UNIT, "units. Send no more yet.");
+        console.log("Staked by the deployer:", staked / UNIT, "units. Send no more yet.");
+        uint256 backing = CreditPool(d.pool).freeBacking(d.rootId);
+        if (backing != staked) {
+            console.log("  The root's backing is higher than that, by (wei):", backing - staked);
+            console.log("  Somebody else sent it to the treasury's address; less than one unit is let through.");
+        }
         if (!handoverStarted) {
             console.log("The hand-over was NOT started: the deployer still owns the pool and the treasury.");
             return;

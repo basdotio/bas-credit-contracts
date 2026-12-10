@@ -93,6 +93,10 @@ contract DeployAt is Deploy {
     function seed(CreditPool pool) external {
         _seed(pool);
     }
+
+    function checkRoot(Deployed memory d, uint256 staked) external view {
+        _checkRoot(d, staked);
+    }
 }
 
 contract HandoverAt is Handover {

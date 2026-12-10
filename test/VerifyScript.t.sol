@@ -260,8 +260,41 @@ contract VerifyScriptTest is ScriptBase {
         _handOver();
         Verify.Expect memory e = _expect();
         (e.checkBacking, e.backingUnits) = (true, 2_000);
-        _verifyFails(e, "Verify: 1 checks failed: pool.freeBacking(root) is BACKING");
+        _verifyFails(e, "Verify: 1 checks failed: pool.freeBacking(root) is BACKING, or less than 1 unit above it");
         _cleanup();
+    }
+
+    /// Anyone can send the asset to the treasury and sweep it in. Less than one unit above BACKING passes; a whole
+    /// unit above fails, and so does a single wei short.
+    function test_stakeCheckAllowsLessThanOneUnitAbove() public {
+        _deployMainnet("verify-dust");
+        _handOver();
+        string memory fails = "Verify: 1 checks failed: pool.freeBacking(root) is BACKING, or less than 1 unit above it";
+        Verify.Expect memory e = _expect();
+        (e.checkBacking, e.backingUnits) = (true, 100);
+
+        _sendToTreasuryAndSweep(1);
+        assertEq(pool.freeBacking(d.rootId), 100 * U + 1);
+        _verify(e);
+
+        _sendToTreasuryAndSweep(U - 2);
+        assertEq(pool.freeBacking(d.rootId), 101 * U - 1, "one wei less than a unit above");
+        _verify(e);
+        e.backingUnits = 101;
+        _verifyFails(e, fails); // one wei short of 101
+
+        _sendToTreasuryAndSweep(1);
+        assertEq(pool.freeBacking(d.rootId), 101 * U, "a whole unit above 100");
+        _verify(e);
+        e.backingUnits = 100;
+        _verifyFails(e, fails);
+        _cleanup();
+    }
+
+    function _sendToTreasuryAndSweep(uint256 amount) internal {
+        usdc.mint(d.treasury, amount);
+        vm.prank(stranger);
+        treasury.sweep();
     }
 
     function test_failsWhenAnImplementationIsNotTheRecordedOne() public {

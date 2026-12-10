@@ -38,7 +38,8 @@ interface ISafe {
 ///   SAFE, INVITER, KEEPER   what was deployed with; the chain is compared with these, not with the record
 ///   SAFE_OWNERS             the Safe's signers, comma separated (mainnet: exactly three, threshold 2)
 ///   SAFE_THRESHOLD          testnet, local: the Safe's threshold (default 2)
-///   BACKING                 optional: `pool.freeBacking(root)` in whole units, 100 before funding and 2000 after
+///   BACKING                 optional: `pool.freeBacking(root)` in whole units, 100 before funding and 2000 after;
+///                           less than one unit above it passes (anyone can send the treasury dust)
 ///   LOG_CHUNK               blocks per `eth_getLogs` request (default 5000)
 ///
 /// Reads `deployments/<chainid>.json`. The RPC endpoint has to serve `eth_getLogs` from `startBlock`. Run it from
@@ -92,10 +93,20 @@ contract Verify is Build {
         _checkImplementations(profile, d, e.safe);
         _checkBuild(profile, d, e.safe);
         _checkEvents(d, e);
-        if (e.checkBacking) {
-            _eq(CreditPool(d.pool).freeBacking(d.rootId), e.backingUnits * UNIT, "pool.freeBacking(root) is BACKING");
-        }
+        if (e.checkBacking) _checkBacking(CreditPool(d.pool).freeBacking(d.rootId), e.backingUnits * UNIT);
         _finish("Verify");
+    }
+
+    /// @dev Spec §4.6 steps 12 and 15, with the range of `_backingIs`.
+    function _checkBacking(uint256 got, uint256 want) internal {
+        bool holds = _backingIs(got, want);
+        _ok(holds, "pool.freeBacking(root) is BACKING, or less than 1 unit above it");
+        if (!holds) {
+            console.log("        got", got);
+            console.log("        want at least", want, "and less than", want + UNIT);
+        } else if (got != want) {
+            console.log("        above BACKING by (wei)", got - want);
+        }
     }
 
     // ------------------------------------------------------------------

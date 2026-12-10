@@ -132,6 +132,14 @@ abstract contract Config is Script {
         return (200 * UNIT, 100 * UNIT, 100 * UNIT);
     }
 
+    /// @notice Whether the root's backing is `want`, or above it by less than one whole unit (spec §4.6 steps 12
+    ///         and 15). Anyone can send the asset to the treasury, and `sweep()` stakes whatever the treasury holds:
+    ///         an exact comparison would fail on a stranger's wei. A whole unit more is not dust, it is money that
+    ///         arrived out of order; any amount short is a failure.
+    function _backingIs(uint256 backing, uint256 want) internal pure returns (bool) {
+        return backing >= want && backing - want < UNIT;
+    }
+
     // ------------------------------------------------------------------
     // Deployment record
     // ------------------------------------------------------------------
