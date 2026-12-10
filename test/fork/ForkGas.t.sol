@@ -14,16 +14,16 @@ interface IRegistry8004 is IERC8004Identity {
     function safeTransferFrom(address from, address to, uint256 id) external;
 }
 
-/// @notice CT-24: on a BSC mainnet fork, with the real $U and the real ERC-8004 registry, the suggested gas limits
+/// @notice CT-24: on a BSC mainnet fork, with the real USDC and the real ERC-8004 registry, the suggested gas limits
 ///         (spec F-1, F-2, §9.7: firstLine 600k, borrow 1,000k, markDefault 800k; borrow was 700k before this test) are enough, and the measured costs are
 ///         logged. Skipped unless BSC_RPC_URL is set. Measured inside one transaction (warm storage, no intrinsic gas),
 ///         so the figures read low; ForkGasLimits.t.sol measures each call as its own transaction.
 contract ForkGasTest is Test {
-    address internal constant U_MAINNET = 0xcE24439F2D9C6a2289F741120FE202248B666666;
+    address internal constant USDC_MAINNET = 0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d; // Binance-Peg USD Coin, 18 decimals
     address internal constant REGISTRY_MAINNET = 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432;
     uint256 internal constant U = 1e18;
 
-    IERC20 internal u = IERC20(U_MAINNET);
+    IERC20 internal usdc = IERC20(USDC_MAINNET);
     IRegistry8004 internal registry = IRegistry8004(REGISTRY_MAINNET);
     CreditPool internal pool;
     TreasurySponsor internal treasury;
@@ -65,12 +65,14 @@ contract ForkGasTest is Test {
                 new TransparentUpgradeableProxy(
                     address(new CreditPool()),
                     safe,
-                    abi.encodeCall(CreditPool.initialize, (u, IERC8004Identity(REGISTRY_MAINNET), address(this), safe, p))
+                    abi.encodeCall(
+                        CreditPool.initialize, (usdc, IERC8004Identity(REGISTRY_MAINNET), address(this), safe, p)
+                    )
                 )
             )
         );
-        deal(U_MAINNET, address(this), 3_000 * U);
-        u.approve(address(pool), U);
+        deal(USDC_MAINNET, address(this), 3_000 * U);
+        usdc.approve(address(pool), U);
         pool.seed();
 
         TreasurySponsor impl = new TreasurySponsor();
@@ -110,12 +112,12 @@ contract ForkGasTest is Test {
         treasury.adopt(rootId);
         treasury.setInviter(vm.addr(inviterPk), true);
         treasury.setKeeper(keeper);
-        u.transfer(address(treasury), 2_000 * U);
+        usdc.transfer(address(treasury), 2_000 * U);
         treasury.sweep();
 
         vm.prank(alice);
         agentId = registry.register();
-        deal(U_MAINNET, alice, 100 * U);
+        deal(USDC_MAINNET, alice, 100 * U);
     }
 
     function _now() internal view returns (uint256) {
@@ -166,7 +168,7 @@ contract ForkGasTest is Test {
         // repay
         vm.warp(_now() + 7 days);
         vm.startPrank(alice);
-        u.approve(address(pool), 5 * U + fee);
+        usdc.approve(address(pool), 5 * U + fee);
         pool.repay{gas: 300_000}(loanId, agentId, 5 * U + fee);
         vm.stopPrank();
         console.log("repay gas", vm.lastCallGas().gasTotalUsed);

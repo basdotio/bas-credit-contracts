@@ -49,7 +49,7 @@ the target call uses up the cheatcode: read values first.
 | `test/Credit.t.sol`, `test/Spec.t.sol` | our changes and the spec's CT items |
 | `test/invariant/` | I-1 to I-11 on our system |
 | `test/upstream/` | Priors' pool, pool invariant, bond, treasury and treasury invariant suites, ported |
-| `test/fork/` | gas and suggested gas limits on a BSC mainnet fork with the real $U and ERC-8004 registry |
+| `test/fork/` | gas and suggested gas limits on a BSC mainnet fork with the real USDC and ERC-8004 registry |
 | `test/DeployScript.t.sol` | `script/Deploy.s.sol`: profiles by chain id, the order of spec §4.6, `predict()`, `record()` |
 | `test/HandoverScript.t.sol` | `script/Handover.s.sol`: the Safe's `acceptOwnership` calls through the timelock, and the delay-0 batch |
 | `test/VerifyScript.t.sol` | `script/Verify.s.sol`: the state and event checks, and what each of them catches |

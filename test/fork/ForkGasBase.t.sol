@@ -3,6 +3,7 @@ pragma solidity ^0.8.26;
 
 import {Test, console} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {TransparentUpgradeableProxy} from "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol";
 import {CreditPool} from "../../src/CreditPool.sol";
 import {TreasurySponsor} from "../../src/TreasurySponsor.sol";
@@ -14,21 +15,21 @@ interface IRegistry8004Gas is IERC8004Identity {
     function safeTransferFrom(address from, address to, uint256 id) external;
 }
 
-/// @notice The whole system on a BSC mainnet fork (real $U, real ERC-8004 registry, the mainnet parameters of
-///         script/Deploy.s.sol), and a gas meter for transactions. Skipped unless BSC_RPC_URL is set.
+/// @notice The whole system on a BSC mainnet fork (real USDC, the mainnet asset; real ERC-8004 registry; the mainnet
+///         parameters of script/Config.sol), and a gas meter for transactions. Skipped unless BSC_RPC_URL is set.
 ///
 ///         The meter expects isolation (inline config `default.isolate = true` on the test contract): every top-level
 ///         call is then its own transaction, with cold storage and the intrinsic 21,000 gas and calldata charged, as
 ///         on chain. Under isolation `{gas: g}` is a transaction gas limit of `g + 21,000`, and
 ///         `lastCallGas().gasTotalUsed` is the receipt's gasUsed (after refunds).
 abstract contract ForkGasBase is Test {
-    address internal constant U_MAINNET = 0xcE24439F2D9C6a2289F741120FE202248B666666;
+    address internal constant USDC_MAINNET = 0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d; // Binance-Peg USD Coin, 18 decimals
     address internal constant REGISTRY_MAINNET = 0x8004A169FB4a3325136EB29fA0ceB6D2e539a432;
-    uint256 internal constant U = 1e18;
+    uint256 internal constant U = 1e18; // one whole unit of the asset
     uint256 internal constant TX_BASE = 21_000; // isolation adds this to `{gas: g}`
     uint256 internal constant MAX_LIMIT = 3_000_000;
 
-    IERC20 internal u = IERC20(U_MAINNET);
+    IERC20 internal usdc = IERC20(USDC_MAINNET);
     IRegistry8004Gas internal registry = IRegistry8004Gas(REGISTRY_MAINNET);
     CreditPool internal pool;
     TreasurySponsor internal treasury;
@@ -52,13 +53,14 @@ abstract contract ForkGasBase is Test {
             return;
         }
         vm.createSelectFork(rpc);
+        assertEq(IERC20Metadata(USDC_MAINNET).decimals(), 18, "the asset's unit");
         keeper = vm.addr(keeperPk);
         alice = vm.addr(alicePk);
         bob = vm.addr(bobPk);
         _deploySystem();
         _adoptRoot();
-        deal(U_MAINNET, alice, 100 * U);
-        deal(U_MAINNET, bob, 100 * U);
+        deal(USDC_MAINNET, alice, 100 * U);
+        deal(USDC_MAINNET, bob, 100 * U);
         console.log("fork block", block.number);
         assertTrue(_isolated(), "needs isolation: inline config default.isolate = true");
     }
@@ -88,13 +90,13 @@ abstract contract ForkGasBase is Test {
                     safe,
                     abi.encodeCall(
                         CreditPool.initialize,
-                        (u, IERC8004Identity(REGISTRY_MAINNET), address(this), safe, _poolParams())
+                        (usdc, IERC8004Identity(REGISTRY_MAINNET), address(this), safe, _poolParams())
                     )
                 )
             )
         );
-        deal(U_MAINNET, address(this), 3_000 * U);
-        u.approve(address(pool), U);
+        deal(USDC_MAINNET, address(this), 3_000 * U);
+        usdc.approve(address(pool), U);
         pool.seed();
 
         TreasurySponsor impl = new TreasurySponsor();
@@ -136,7 +138,7 @@ abstract contract ForkGasBase is Test {
         treasury.adopt(rootId);
         treasury.setInviter(vm.addr(inviterPk), true);
         treasury.setKeeper(keeper);
-        u.transfer(address(treasury), 2_000 * U);
+        usdc.transfer(address(treasury), 2_000 * U);
         treasury.sweep();
     }
 
@@ -284,7 +286,7 @@ abstract contract ForkGasBase is Test {
     }
 
     function _bond(uint256 id, address owner) internal {
-        _send(owner, U_MAINNET, _approveData(address(bond), 5 * U));
+        _send(owner, USDC_MAINNET, _approveData(address(bond), 5 * U));
         _send(owner, address(bond), abi.encodeCall(InviteBond.deposit, (id)));
     }
 
@@ -302,7 +304,7 @@ abstract contract ForkGasBase is Test {
     }
 
     function _approveDue(uint256 loanId, address payer) internal {
-        _send(payer, U_MAINNET, _approveData(address(pool), _due(loanId)));
+        _send(payer, USDC_MAINNET, _approveData(address(pool), _due(loanId)));
     }
 
     function _repayData(uint256 loanId, uint256 id) internal view returns (bytes memory) {
