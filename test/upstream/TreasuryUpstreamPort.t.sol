@@ -154,10 +154,10 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         uint256 loan = _borrow(agentOp, AGENT, 5 * USDC, 7 days);
         assertEq(pool.getLoan(loan).sponsorId, TREASURY_ID);
         // a line open now cannot be opened again, whatever the signatures
-        bytes memory inv = _invite(AGENT, FAR - 1);
+        bytes memory inv = _invite(AGENT, _far() - 1);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.AlreadyLined.selector, AGENT));
-        _fl(AGENT, FAR - 1, inv, c, sig);
+        _fl(AGENT, _far() - 1, inv, c, sig);
     }
 
     /// Registration is permissionless; treasury money is not. Without an invite from a named inviter there is
@@ -166,11 +166,11 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         _funded();
         uint256 room = treasury.epochRoom();
         uint256 strangerPk = 0xBAD;
-        bytes memory inv = _inviteBy(strangerPk, AGENT, FAR);
+        bytes memory inv = _inviteBy(strangerPk, AGENT, _far());
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
         vm.prank(agentOp);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.NotInvited.selector, AGENT, vm.addr(strangerPk)));
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         assertEq(treasury.epochRoom(), room, "nothing spent");
         assertEq(pool.getAgent(AGENT).sponsor, 0);
     }
@@ -181,28 +181,28 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
     function test_firstLine_strangersCannotBurnTheCapOnOtherPeoplesIdentities() public {
         _funded();
         uint256 room = treasury.epochRoom();
-        bytes memory inv = _invite(AGENT, FAR);
+        bytes memory inv = _invite(AGENT, _far());
         // signed by a stranger claiming to own it
         // [changed: T-4] the invite names the real owner, so a stranger's consent fails at the invite (NotInvited)
         // before the pool's own consent check
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, 0xBAD);
         vm.prank(anyone);
         vm.expectPartialRevert(TreasurySponsor.NotInvited.selector);
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         // the owner's real signature, but naming another sponsor
         vm.prank(rootOp);
         uint256 root = reg.register("root");
         (c, sig) = _consentFor(AGENT, root, AGENT_PK);
         vm.prank(anyone);
         vm.expectRevert(CreditPool.BadConsent.selector);
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         // a consent for another agent does not carry over either
         (c, sig) = _consent(AGENT2, AGENT2_PK);
         vm.prank(anyone);
         vm.expectPartialRevert(TreasurySponsor.NotInvited.selector); // [changed: T-4] another owner in the consent
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         assertEq(treasury.epochRoom(), room, "nothing spent");
-        assertFalse(treasury.inviteUsed(_idg(treasury, AGENT, FAR)), "the invite is still good");
+        assertFalse(treasury.inviteUsed(_idg(treasury, AGENT, _far())), "the invite is still good");
         // and the real pair works
         _firstLine(AGENT, AGENT_PK);
         assertEq(_line(AGENT), 5 * USDC);
@@ -211,51 +211,52 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
     /// A consent does not survive the NFT changing hands, and a delegate cannot consent for the owner.
     function test_firstLine_consentFollowsTheOwnerNotTheDelegate() public {
         _funded();
-        bytes memory inv = _invite(AGENT, FAR);
+        bytes memory inv = _invite(AGENT, _far());
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
         vm.prank(agentOp);
         reg.transferFrom(agentOp, agentOp2, AGENT);
         vm.expectRevert(CreditPool.BadConsent.selector);
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         // [changed: T-4] the old invite named the seller: the new owner needs an invite of its own
-        inv = _invite(AGENT, FAR - 1);
+        inv = _invite(AGENT, _far() - 1);
         // the new owner's delegate signs: refused, consent is the owner's alone (here caught by the invite binding)
         uint256 hotPk = 0x407;
         vm.prank(agentOp2);
         pool.setDelegate(AGENT, vm.addr(hotPk));
         (c, sig) = _consent(AGENT, hotPk);
         vm.expectPartialRevert(TreasurySponsor.NotInvited.selector);
-        _fl(AGENT, FAR - 1, inv, c, sig);
+        _fl(AGENT, _far() - 1, inv, c, sig);
         (c, sig) = _consent(AGENT, AGENT2_PK);
-        _fl(AGENT, FAR - 1, inv, c, sig);
+        _fl(AGENT, _far() - 1, inv, c, sig);
         assertEq(_line(AGENT), 5 * USDC);
     }
 
     /// An invite names one identity and one deadline; it seats an agent once.
     function test_invite_isBoundToTheIdentityAndTheDeadline() public {
         _funded();
-        bytes memory forAgent = _invite(AGENT, FAR);
+        uint64 far = _far();
+        bytes memory forAgent = _invite(AGENT, far);
         (CreditPool.Consent memory c2, bytes memory sig2) = _consent(AGENT2, AGENT2_PK);
         vm.expectRevert(); // recovers to a different, un-named signer
-        _fl(AGENT2, FAR, forAgent, c2, sig2);
-        uint64 soon = uint64(vm.getBlockTimestamp() + 1 hours);
+        _fl(AGENT2, far, forAgent, c2, sig2);
+        uint64 soon = uint64(vm.getBlockTimestamp() + 1 minutes); // the far one may be an hour ahead at most (V-8)
         bytes memory brief = _invite(AGENT, soon);
         vm.warp(soon + 1);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.InviteExpired.selector, AGENT, soon));
         _fl(AGENT, soon, brief, c, sig);
-        _fl(AGENT, FAR, forAgent, c, sig);
-        assertTrue(treasury.inviteUsed(_idg(treasury, AGENT, FAR)));
+        _fl(AGENT, far, forAgent, c, sig);
+        assertTrue(treasury.inviteUsed(_idg(treasury, AGENT, far)));
     }
 
     function test_owner_revokesAnInviter() public {
         _funded();
-        bytes memory inv = _invite(AGENT, FAR);
+        bytes memory inv = _invite(AGENT, _far());
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
         vm.prank(owner);
         treasury.setInviter(inviter, false);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.NotInvited.selector, AGENT, inviter));
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         vm.prank(anyone);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, anyone));
         treasury.setInviter(anyone, true);
@@ -274,13 +275,13 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         pool.vouchWithConsent(root, AGENT, 20 * USDC, 0, c, sig);
         uint256 loan = _borrow(agentOp, AGENT, 5 * USDC, 7 days);
         uint256 room = treasury.epochRoom();
-        bytes memory inv = _invite(AGENT, FAR);
+        bytes memory inv = _invite(AGENT, _far());
         (c, sig) = _consent(AGENT, AGENT_PK);
         vm.expectRevert(abi.encodeWithSelector(CreditPool.LoanOpen.selector, AGENT));
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         assertEq(treasury.epochRoom(), room);
         _repay(agentOp, loan);
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         assertEq(pool.getAgent(AGENT).sponsor, TREASURY_ID);
         assertEq(_line(AGENT), 5 * USDC);
         assertEq(pool.getAgent(root).delegatedOut, 0, "the old sponsor got its line back");
@@ -295,16 +296,16 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         _default(loan);
         vm.prank(agentOp);
         uint256 fresh = reg.register("fresh");
-        bytes memory inv = _invite(fresh, FAR);
+        bytes memory inv = _invite(fresh, _far());
         (CreditPool.Consent memory c, bytes memory sig) = _consent(fresh, AGENT_PK);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.OwnerDefaulted.selector, agentOp));
-        _fl(fresh, FAR, inv, c, sig);
+        _fl(fresh, _far(), inv, c, sig);
         vm.prank(agentOp);
         reg.transferFrom(agentOp, agentOp2, AGENT);
-        inv = _invite(AGENT, FAR - 1); // [changed: T-4] signed for the new owner
+        inv = _invite(AGENT, _far() - 1); // [changed: T-4] signed for the new owner
         (c, sig) = _consent(AGENT, AGENT2_PK);
         vm.expectRevert(abi.encodeWithSelector(CreditPool.AgentDefaulted.selector, AGENT));
-        _fl(AGENT, FAR - 1, inv, c, sig);
+        _fl(AGENT, _far() - 1, inv, c, sig);
     }
 
     function test_epochCap_boundsWhatASybilCanDrain() public {
@@ -319,15 +320,16 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         }
         vm.prank(vm.addr(pk + n));
         uint256 extra = reg.register("sybil");
-        bytes memory inv = _invite(extra, FAR);
+        bytes memory inv = _invite(extra, _far());
         (CreditPool.Consent memory c, bytes memory sig) = _consent(extra, pk + n);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.EpochCapReached.selector, 5 * USDC, 0));
-        _fl(extra, FAR, inv, c, sig);
+        _fl(extra, _far(), inv, c, sig);
         assertEq(treasury.epochRoom(), 0);
         vm.warp(vm.getBlockTimestamp() + 7 days);
         assertEq(treasury.epochRoom(), 100 * USDC);
+        inv = _invite(extra, _far()); // the first one expired within the hour (V-8)
         (c, sig) = _consent(extra, pk + n);
-        _fl(extra, FAR, inv, c, sig);
+        _fl(extra, _far(), inv, c, sig);
     }
 
     /// Lines stand on the treasury's free backing: past it, the pool refuses and nothing is spent.
@@ -339,13 +341,13 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         vm.prank(anyone);
         uint256 third = reg.register("third");
         uint256 room = treasury.epochRoom();
-        bytes memory inv = _invite(third, FAR);
+        bytes memory inv = _invite(third, _far());
         uint256 thirdPk = 0x333;
         vm.prank(anyone);
         reg.transferFrom(anyone, vm.addr(thirdPk), third);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(third, thirdPk);
         vm.expectRevert();
-        _fl(third, FAR, inv, c, sig);
+        _fl(third, _far(), inv, c, sig);
         assertEq(treasury.epochRoom(), room);
     }
 
@@ -355,6 +357,7 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
 
     function test_reclaim_anIdleLineGoesBackToTheTreasury() public {
         _funded();
+        uint64 spent = _far(); // the expiry `_firstLine` signs
         _firstLine(AGENT, AGENT_PK);
         uint256 freeBefore = pool.freeBacking(TREASURY_ID);
         uint256 at = vm.getBlockTimestamp() + _idle();
@@ -373,11 +376,13 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         assertEq(treasury.reclaimableAt(AGENT), 0);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.NothingToReclaim.selector, AGENT));
         treasury.reclaim(AGENT);
-        // the spent invite does not reopen the seat
-        bytes memory old = _invite(AGENT, FAR);
+        // the spent invite does not reopen the seat. [changed: V-8] It is used up, and 30 days on it has also expired,
+        // which is checked first
+        assertTrue(treasury.inviteUsed(_idg(treasury, AGENT, spent)));
+        bytes memory old = _invite(AGENT, spent);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
-        vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.InviteUsed.selector, AGENT));
-        _fl(AGENT, FAR, old, c, sig);
+        vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.InviteExpired.selector, AGENT, spent));
+        _fl(AGENT, spent, old, c, sig);
     }
 
     /// Borrowing or repaying is activity (read from the pool); an open loan is never idle.
@@ -430,7 +435,7 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         _firstLine(AGENT, AGENT_PK);
         vm.warp(vm.getBlockTimestamp() + _idle());
         assertEq(treasury.reclaim(AGENT), 5 * USDC);
-        uint64 later = uint64(vm.getBlockTimestamp() + 3 days);
+        uint64 later = _far();
         uint256 room = treasury.epochRoom();
         _firstLineWith(AGENT, AGENT_PK, later);
         assertEq(_line(AGENT), 5 * USDC);
@@ -661,7 +666,7 @@ contract TreasurySponsorV5PortTest is TreasuryV5Base {
         assertEq(pool.getAgent(AGENT).sponsor, 0);
         assertEq(pool.getAgent(TREASURY_ID).delegatedOut, 0);
         // a frozen seat is reopened only by a fresh invite
-        _firstLineWith(AGENT, AGENT_PK, FAR - 7);
+        _firstLineWith(AGENT, AGENT_PK, _far() - 7);
         assertEq(_line(AGENT), 5 * USDC);
     }
 
@@ -830,7 +835,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
     /// No eip712Domain() here: the domain separator is checked against the standard computation instead (I-13).
     function test_T07_refuted_upstreamDomainInviteIsRejected_ourDomainWorks() public {
         _funded();
-        uint64 expiry = uint64(vm.getBlockTimestamp() + 3 days);
+        uint64 expiry = _far();
         bytes memory v4Sig =
             _sign(INVITER_PK, _digestFor("Priors Treasury", "5", block.chainid, address(treasury), AGENT, expiry));
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
@@ -847,7 +852,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
     function test_T07_refuted_inviteBoundToContractAndChain() public {
         _funded();
         (TreasurySponsor other,) = _treasuryAlt();
-        uint64 expiry = uint64(vm.getBlockTimestamp() + 3 days);
+        uint64 expiry = _far();
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
 
         // signed for another V4 deployment with the same inviter key
@@ -871,7 +876,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
 
     function test_T07_refuted_replayAndMalleability() public {
         _funded();
-        uint64 expiry = uint64(vm.getBlockTimestamp() + 3 days);
+        uint64 expiry = _far();
         bytes32 digest = _idg(treasury, AGENT, expiry);
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(INVITER_PK, digest);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
@@ -890,7 +895,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
         _fl(AGENT, expiry, twin, c, sig); // keyed by digest, so the twin is dead too
 
         // a fresh (unused) digest with a high-s signature is refused by OZ ECDSA outright
-        uint64 expiry2 = expiry + 1;
+        uint64 expiry2 = expiry - 1; // `expiry` is already the furthest allowed (V-8)
         (v, r, s) = vm.sign(INVITER_PK, _idg(treasury, AGENT, expiry2));
         twin = abi.encodePacked(r, bytes32(n - uint256(s)), v == 27 ? uint8(28) : uint8(27));
         vm.expectRevert(abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureS.selector, bytes32(n - uint256(s))));
@@ -905,7 +910,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
     /// the buyer's consent no longer matches it and the treasury recovers another signer.
     function test_T08_refuted_nftBuyerCannotRedeemSomeoneElsesInvite() public {
         _funded();
-        uint64 expiry = uint64(vm.getBlockTimestamp() + 30 days);
+        uint64 expiry = _far();
         bytes memory inviteForAlice = _invite(AGENT, expiry); // the inviter vetted agentOp (Alice)
         vm.prank(agentOp);
         reg.transferFrom(agentOp, mallory, AGENT);
@@ -923,7 +928,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
     function test_T09_refuted_failedFirstLineDoesNotBurnTheCap() public {
         _funded();
         uint256 roomBefore = treasury.epochRoom();
-        uint64 expiry = uint64(vm.getBlockTimestamp() + 1 days);
+        uint64 expiry = _far();
         bytes memory inv = _invite(AGENT, expiry);
         // a stranger holding a leaked invite but no owner consent
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, MALLORY_PK);
@@ -1002,7 +1007,7 @@ contract TreasuryV5PortExploitsTest is TreasuryV5Base {
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(TreasurySponsor.NotGuardian.selector, mallory)); // [changed: T-7]
         treasury.retire(1);
-        _firstLineWith(AGENT2, AGENT2_PK, FAR);
+        _firstLineWith(AGENT2, AGENT2_PK, _far());
         uint256 all = pool.rootShares(TREASURY_ID);
         vm.prank(owner);
         vm.expectPartialRevert(CreditPool.InsufficientBacking.selector);

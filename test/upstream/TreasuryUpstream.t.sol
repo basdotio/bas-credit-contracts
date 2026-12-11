@@ -117,10 +117,10 @@ contract TreasurySponsorV5Test is TreasuryV5Base {
     /// move it afterwards.
     function test_hook_setByTheEnrollingSweep_beforeAnyLine() public {
         assertEq(pool.hook(TREASURY_ID), address(0), "adopted, not a root: no hook yet");
-        bytes memory inv = _invite(AGENT, FAR);
+        bytes memory inv = _invite(AGENT, _far());
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT_PK);
         vm.expectRevert(abi.encodeWithSelector(CreditPool.NotRoot.selector, TREASURY_ID));
-        _fl(AGENT, FAR, inv, c, sig); // no line before the root, so none before the hook
+        _fl(AGENT, _far(), inv, c, sig); // no line before the root, so none before the hook
 
         _creatorFees(400 * USDC);
         vm.expectEmit(address(pool));
@@ -217,14 +217,14 @@ contract TreasurySponsorV5Test is TreasuryV5Base {
     function test_w9xg_buyerRedeemsSellersInvite_refused_sellerBondComesBack() public {
         _funded();
         _deposit(agentOp, AGENT);
-        bytes memory inv = _invite(AGENT, FAR); // signed for the seller, who bonded
+        bytes memory inv = _invite(AGENT, _far()); // signed for the seller, who bonded
         uint256 sellerBefore = usdc.balanceOf(agentOp);
         _sell(AGENT, agentOp, agentOp2);
 
         (CreditPool.Consent memory c, bytes memory sig) = _consent(AGENT, AGENT2_PK);
         vm.prank(relayer);
         vm.expectPartialRevert(TreasurySponsor.NotInvited.selector);
-        _fl(AGENT, FAR, inv, c, sig);
+        _fl(AGENT, _far(), inv, c, sig);
         assertEq(_line(AGENT), 0);
         assertEq(bond.bonds(AGENT).depositor, agentOp, "the seller's bond is untouched");
 
@@ -430,7 +430,7 @@ contract TreasurySponsorV5Test is TreasuryV5Base {
         );
         treasury.reclaim(AGENT2);
         // handoff to another root (onRelease, Handoff)
-        _firstLineWith(AGENT2, AGENT2_PK, FAR - 1);
+        _firstLineWith(AGENT2, AGENT2_PK, _far() - 1);
         (CreditPool.Consent memory c, bytes memory sig) = _consentFor(AGENT2, root, AGENT2_PK);
         vm.expectCall(
             address(treasury),
@@ -441,7 +441,7 @@ contract TreasurySponsorV5Test is TreasuryV5Base {
         vm.prank(rootOp);
         pool.vouchWithConsent(root, AGENT2, 10 * USDC, 0, c, sig);
         // freeze with nothing drawn (onRelease, Freeze)
-        _firstLineWith(AGENT, AGENT_PK, FAR - 2);
+        _firstLineWith(AGENT, AGENT_PK, _far() - 2);
         vm.expectCall(
             address(treasury),
             abi.encodeWithSelector(

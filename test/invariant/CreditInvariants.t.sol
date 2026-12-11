@@ -52,6 +52,13 @@ contract CreditHandler is Test {
     uint256 public closed;
     uint256 public capsLowered;
 
+    // V-14: identity 0 exists on the mainnet registry; the invariant test mints it to this holder and puts the holder
+    // on the deposit allowlist, the precondition phase 1 does not meet
+    uint256 internal constant ZERO_HOLDER_PK = 0x2E20;
+    address public zeroHolder = vm.addr(ZERO_HOLDER_PK);
+    uint256 public zeroTried;
+    uint256 public zeroBacked; // calls by which identity 0 became a backer or vouched a line: must stay 0
+
     constructor(
         CreditPool pool_,
         TreasurySponsor treasury_,
@@ -259,6 +266,38 @@ contract CreditHandler is Test {
         treasury.lowerCaps(e, t, r);
         capsLowered++;
     }
+
+    /// V-14: the holder of identity 0 tries to become a backer, then to vouch one of the agents with its owner's
+    /// consent. Neither may ever go through.
+    function rootZero(uint256 i, uint256 amount) external checkPrice {
+        zeroTried++;
+        if (!pool.getAgent(0).isRoot) {
+            if (u.balanceOf(zeroHolder) < 100 * U) u.mint(zeroHolder, 100 * U);
+            vm.startPrank(zeroHolder);
+            u.approve(address(pool), 100 * U);
+            try pool.enrollRoot(0, 100 * U) {
+                zeroBacked++;
+            } catch {}
+            vm.stopPrank();
+        }
+        if (agents.length == 0) return;
+        uint256 id = agents[i % agents.length];
+        uint256 pk = ownerPkOf[id];
+        CreditPool.Consent memory c = CreditPool.Consent({
+            agentId: id,
+            sponsorId: 0,
+            owner: vm.addr(pk),
+            maxPremiumBps: 0,
+            nonce: pool.nonces(id),
+            deadline: _now() + 1 hours
+        });
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, pool.consentDigest(c));
+        amount = bound(amount, 1, 25 * U);
+        vm.prank(zeroHolder);
+        try pool.vouchWithConsent(0, id, amount, 0, c, abi.encodePacked(r, s, v)) {
+            zeroBacked++;
+        } catch {}
+    }
 }
 
 contract CreditInvariants is Base {
@@ -267,6 +306,8 @@ contract CreditInvariants is Base {
     function setUp() public override {
         super.setUp();
         handler = new CreditHandler(pool, treasury, bond, u, registry, inviterPk, rootId, keeper, safe);
+        registry.registerZero(handler.zeroHolder()); // V-14
+        pool.setDepositor(handler.zeroHolder(), true);
         targetContract(address(handler));
     }
 
@@ -297,6 +338,21 @@ contract CreditInvariants is Base {
         assertEq(handler.capsLowered(), 1);
         assertEq(handler.borrowed(), 5);
         assertEq(handler.repaid(), 3);
+        assertFalse(handler.violated(), handler.violation());
+    }
+
+    /// @notice V-14: the holder of identity 0, allowed to deposit, can neither enroll it nor vouch from it. Before the
+    ///         fix both calls went through and left the agent with a line and sponsor 0.
+    function test_identityZeroNeverBacks() public {
+        handler.openLine(0, false, false); // agent 0, unbonded 5 U from the treasury
+        handler.rootZero(0, 60 * U);
+        handler.rootZero(0, 1);
+        assertEq(handler.zeroTried(), 2);
+        assertEq(handler.zeroBacked(), 0, "identity 0 enrolled or vouched");
+        assertFalse(pool.getAgent(0).isRoot);
+        CreditPool.Agent memory a = pool.getAgent(handler.agents(0));
+        assertEq(a.sponsor, rootId);
+        assertEq(a.delegatedIn, 5 * U);
         assertFalse(handler.violated(), handler.violation());
     }
 
@@ -365,5 +421,16 @@ contract CreditInvariants is Base {
             if (l.status == CreditPool.LoanStatus.Active) locked += l.fee;
         }
         assertEq(locked, pool.feeLocked(rootId), "I-8");
+    }
+
+    // V-14: identity 0 is never a backer, and a line always has a sponsor (`sponsor == 0` means `delegatedIn == 0`)
+    function invariant_noLineWithoutSponsor() public view {
+        uint256 n = handler.agentCount();
+        for (uint256 k = 0; k < n; k++) {
+            CreditPool.Agent memory a = pool.getAgent(handler.agents(k));
+            if (a.sponsor == 0) assertEq(a.delegatedIn, 0, "V-14 line without a sponsor");
+        }
+        assertFalse(pool.getAgent(0).isRoot, "V-14 identity 0 is a backer");
+        assertEq(handler.zeroBacked(), 0, "V-14 identity 0 enrolled or vouched");
     }
 }
