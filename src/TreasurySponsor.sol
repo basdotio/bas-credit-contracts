@@ -30,6 +30,8 @@ import {IERC8004Identity} from "./interfaces/IERC8004Identity.sol";
 ///           T-9  a raise needs the line's owner to still hold the agent
 ///           T-10 the three caps live outside `Rules`, so a queued `setRules` cannot undo a guardian's lowering
 ///           T-11 events for every setting
+///         and from the contract security review (2026-12-09), made before the first deployment:
+///           V-8  an invite may expire at most `MAX_INVITE_TTL` (1 hour) ahead
 ///
 ///         Every line is 100% the treasury's own stake, and a default burns the treasury's shares worth the principal
 ///         and the unpaid fee. Lenders never take a loss.
@@ -47,6 +49,8 @@ contract TreasurySponsor is Initializable, Ownable2StepUpgradeable, IERC721Recei
     bytes32 private constant NAME_HASH = keccak256("BAS Credit Treasury");
     bytes32 private constant VERSION_HASH = keccak256("1");
     uint64 public constant MAX_EPOCH = 365 days;
+    /// @dev An invite may expire at most this far ahead (V-8). The backend signs 15 minutes. Private, so the ABI stays.
+    uint64 private constant MAX_INVITE_TTL = 1 hours;
 
     // ------------------------------------------------------------------
     // Types
@@ -299,6 +303,7 @@ contract TreasurySponsor is Initializable, Ownable2StepUpgradeable, IERC721Recei
     ///         expiry)` for the owner in `c`, and that owner signed the pool consent `c` naming this treasury's root.
     ///         Anyone may submit both; the pool checks that `c.owner` holds the agent now and signed. Because the invite
     ///         names the owner, an agent sold after it was reviewed cannot redeem the reviewer's invite (T-4).
+    ///         The invite must not have expired, nor expire more than `MAX_INVITE_TTL` ahead (V-8).
     ///
     ///         Bonded lane: only the first tier, and only with the consenting owner's own bond. Unbonded lane: the
     ///         first or second tier, charged to `trustCap` as well, and refused while someone else's bond sits on the
@@ -316,7 +321,7 @@ contract TreasurySponsor is Initializable, Ownable2StepUpgradeable, IERC721Recei
         uint256 root = agentId;
         if (root == 0) revert NotAdopted();
         if (pool.getAgent(id).sponsor == root) revert AlreadyLined(id);
-        if (block.timestamp > expiry) revert InviteExpired(id, expiry);
+        if (block.timestamp > expiry || expiry > block.timestamp + MAX_INVITE_TTL) revert InviteExpired(id, expiry);
         if (amount != _rules.firstLine && amount != _rules.secondLine) revert BadAmount(amount);
         if (bonded && amount != _rules.firstLine) revert BadAmount(amount);
         bytes32 digest = inviteDigest(id, c.owner, amount, bonded, expiry);

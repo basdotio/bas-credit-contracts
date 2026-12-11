@@ -22,6 +22,10 @@ import {PoolLib} from "./libraries/PoolLib.sol";
 ///           P-3  EIP-712 domain "BAS Credit" / "1", computed from constants (no EIP712Upgradeable: code size)
 ///           P-4  deposit allowlist and total-assets cap on every share mint
 ///           P-5  `markDefault` stops while paused
+///         and from the contract security review (2026-12-09), made before the first deployment:
+///           V-14 identity 0 is never a backer, and nothing is vouched from sponsor 0
+///           V-13 the guardian is never the zero address; no borrowing to the pool itself; `retireRoot` drops a queued
+///                hook and its ETA
 ///         Everything else is upstream behaviour.
 ///
 ///  - Lenders deposit the asset for pool shares. They never take a loan loss: there is no path by which one reaches
@@ -491,8 +495,11 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
     // Roots
     // ------------------------------------------------------------------
 
-    /// @notice Make an identity a backer, with at least `minStake` of the asset locked as pool shares.
+    /// @notice Make an identity a backer, with at least `minStake` of the asset locked as pool shares. Never
+    ///         identity 0: the pool reads sponsor 0 as "no sponsor", and only here does an identity become a backer
+    ///         (V-14).
     function enrollRoot(uint256 rootId, uint256 assets) external nonReentrant whenNotPaused {
+        if (rootId == 0) revert InvalidAgent(rootId);
         _onlyOwnerOf(rootId);
         Agent storage r = _agents[rootId];
         if (r.isRoot) revert IsRoot(rootId);
@@ -542,7 +549,8 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         emit StakeUnlocked(rootId, assets, shares_, to);
     }
 
-    /// @notice Turn a backer with nothing locked and nothing vouched back into a plain identity.
+    /// @notice Turn a backer with nothing locked and nothing vouched back into a plain identity. Its hook goes, and so
+    ///         does a hook still queued (V-13).
     function retireRoot(uint256 rootId) external nonReentrant {
         _onlyOwnerOf(rootId);
         Agent storage r = _agents[rootId];
@@ -551,6 +559,7 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         r.isRoot = false;
         delete hook[rootId];
         delete pendingHook[rootId];
+        delete hookEta[rootId];
         emit RootRetired(rootId);
     }
 
@@ -618,6 +627,7 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         Consent calldata c,
         bytes calldata sig
     ) external nonReentrant whenNotPaused {
+        if (sponsorId == 0) revert InvalidAgent(sponsorId); // a line under sponsor 0 would have no sponsor (V-14)
         _onlyOwnerOf(sponsorId);
         Agent storage s = _agents[sponsorId];
         if (!s.isRoot) revert NotRoot(sponsorId);
@@ -829,6 +839,7 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         returns (uint256 loanId)
     {
         _onlyController(agentId);
+        if (to == address(this)) revert InvalidParams(); // the principal would stay here, off the books (V-13)
         Agent storage a = _agents[agentId];
         address o = _checkBorrower(agentId, a);
         _checkRoom(agentId, a, amount);
@@ -1053,7 +1064,9 @@ contract CreditPool is Initializable, Ownable2StepUpgradeable, ReentrancyGuardUp
         emit OpenDepositsSet(open);
     }
 
+    /// @notice Never the zero address, which would leave only the 48-hour timelock able to pause (V-13).
     function setGuardian(address g) external onlyOwner {
+        if (g == address(0)) revert ZeroAddress();
         guardian = g;
         emit GuardianSet(g);
     }

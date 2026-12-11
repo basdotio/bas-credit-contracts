@@ -25,9 +25,14 @@ import {IERC8004Identity} from "../../src/interfaces/IERC8004Identity.sol";
 
 contract TreasuryV5Base is Test {
     uint256 constant USDC = 1e18; // the asset's unit
-    uint64 constant FAR = type(uint64).max;
     uint256 constant BOND = 5 * USDC;
     uint64 constant UNUSED = 4 days;
+
+    /// The furthest expiry the treasury takes, read when the invite is signed and again when it is used: an invite
+    /// may expire at most an hour ahead (V-8). Upstream's tests used `type(uint64).max`.
+    function _far() internal view returns (uint64) {
+        return uint64(vm.getBlockTimestamp() + 1 hours);
+    }
 
     /// Upstream's Rules, with the epoch cap inside, for the ported tests.
     struct URules {
@@ -237,7 +242,7 @@ contract TreasuryV5Base is Test {
     }
 
     function _firstLine(uint256 id, uint256 pk) internal {
-        _firstLineWith(id, pk, FAR);
+        _firstLineWith(id, pk, _far());
     }
 
     function _firstLineWith(uint256 id, uint256 pk, uint64 expiry) internal {

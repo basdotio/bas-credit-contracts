@@ -194,7 +194,7 @@ contract TreasuryV5Handler is Test {
 
     function firstLine(uint256 a, bool fresh) external track {
         uint256 id = agents[a % agents.length];
-        uint64 expiry = uint64(_now() + 1 days + (fresh ? ++inviteNonce : 0));
+        uint64 expiry = uint64(_now() + 15 minutes + (fresh ? ++inviteNonce : 0)); // at most an hour ahead (V-8)
         bytes memory inv = _invite(id, expiry);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(id, tid, pkOf[_ownerOf(id)]);
         uint256 line = treasury.rules().firstLine;
@@ -209,7 +209,7 @@ contract TreasuryV5Handler is Test {
     /// An invite with a consent signed by somebody other than the owner must never open a line.
     function firstLineStranger(uint256 a) external track {
         uint256 id = agents[a % agents.length];
-        uint64 expiry = uint64(_now() + 2 days + ++inviteNonce);
+        uint64 expiry = uint64(_now() + 30 minutes + ++inviteNonce);
         bytes memory inv = _invite(id, expiry);
         (CreditPool.Consent memory c, bytes memory sig) = _consent(id, tid, 0xBAD);
         uint256 line = treasury.rules().firstLine;
