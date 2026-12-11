@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: stable
+          version: v1.10.1 # what `stable` installed on the last green runs (2026-12-10); change on purpose only
       - name: Build
         run: forge build
       - name: Size check (CT-23)
@@ -24,8 +24,22 @@ jobs:
         run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Tests (unit, ported upstream, invariants)
         run: forge test
+      # Secrets cannot be read in `if:`. GitHub's way round it, a job-level env, would hand the URL to every step and
+      # make `forge test` above run the fork suites too. So this step reads the secret, puts a warning in the run
+      # summary when it is missing, and tells the fork step whether to run.
+      - name: Is BSC_RPC_URL set? (CT-24)
+        id: rpc
+        env:
+          BSC_RPC_URL: ${{ secrets.BSC_RPC_URL }}
+        run: |
+          if [ -n "$BSC_RPC_URL" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Fork gas check (CT-24) skipped::BSC_RPC_URL is not set, so the fork gas tests (test/fork/ForkGas.t.sol) did not run. Add the BSC_RPC_URL repository secret to run them."
+          fi
       - name: Fork gas check (CT-24)
-        if: ${{ env.BSC_RPC_URL != '' }}
+        if: ${{ steps.rpc.outputs.set == 'true' }}
         env:
           BSC_RPC_URL: ${{ secrets.BSC_RPC_URL }}
         run: forge test --match-path test/fork/ForkGas.t.sol -vv
