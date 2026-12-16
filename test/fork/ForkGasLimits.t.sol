@@ -19,6 +19,16 @@ import {ForkGasBase} from "./ForkGasBase.t.sol";
 ///         Rows marked "steady state" repeat a repayment once the pool has had repayments and the sponsor fees were
 ///         just collected. CT-24 (ForkGas.t.sol) measures without isolation, inside one transaction with warm
 ///         storage, and reads lower.
+///
+///         The asset is Binance-Peg USDC, the mainnet asset. The limits were first measured with $U; a transaction
+///         that touches the token uses 6,500 to 9,800 gas less with USDC (2026-12-10, fork block 138,499,454:
+///         approve 53,440 against 60,257, the agent's first repayment 329,657 against 336,852). The rows that do
+///         not move the token read the same, and no suggested limit changed.
+///
+///         Measured again on 2026-12-16 on main 0fdee78 (fork block 139,661,075; the same figures at 139,661,453).
+///         The pre-launch fixes in src (e320b4d) add 180 to 460 gas to firstLine, borrow and the paths that call the
+///         treasury's hook: borrow uses 532,877 and needs a limit of at least 869,070 (868,617 before), firstLine
+///         uses 407,768 (lowest limit 419,753). The other rows read the same, and no suggested limit changed.
 /// forge-config: default.isolate = true
 contract ForkGasLimitsTest is ForkGasBase {
     // gas limits in use before this test (docs and backend config)
@@ -46,14 +56,20 @@ contract ForkGasLimitsTest is ForkGasBase {
     uint256 internal constant SUG_FIRST_LINE = 550_000;
     uint256 internal constant SUG_BORROW = 900_000;
 
-    /// Bonded lane end to end: approve and deposit the bond, first line, borrow (to a wallet holding no $U), approve
-    /// and repay; then the idle line is reclaimed, the bond released (to a depositor holding no $U, from ahead of Bob's
-    /// in the bond list) and the sponsor fees collected. Last, Bob's first repayment in a pool that has had one and
-    /// whose fees were just collected (steady state).
+    /// Bonded lane end to end: approve and deposit the bond, first line, borrow (to a wallet holding no USDC), approve
+    /// and repay; then the idle line is reclaimed, the bond released (to a depositor holding no USDC, from ahead of
+    /// Bob's in the bond list) and the sponsor fees collected. Last, Bob's first repayment in a pool that has had one
+    /// and whose fees were just collected (steady state).
     function test_gas_bondedLineLifecycle() public {
         uint256 id = _register(alice);
         _measure(
-            "U.approve (bond)", false, alice, U_MAINNET, _approveData(address(bond), 5 * U), CUR_APPROVE, SUG_APPROVE
+            "USDC.approve (bond)",
+            false,
+            alice,
+            USDC_MAINNET,
+            _approveData(address(bond), 5 * U),
+            CUR_APPROVE,
+            SUG_APPROVE
         );
         _measure(
             "bond.deposit",
@@ -74,13 +90,13 @@ contract ForkGasLimitsTest is ForkGasBase {
 
         vm.warp(_now() + 7 days);
         bytes memory approve = _approveData(address(pool), _due(loanId));
-        _measure("U.approve (repay)", false, alice, U_MAINNET, approve, CUR_APPROVE, SUG_APPROVE);
+        _measure("USDC.approve (repay)", false, alice, USDC_MAINNET, approve, CUR_APPROVE, SUG_APPROVE);
         _measure("pool.repay", false, alice, address(pool), _repayData(loanId, id), CUR_REPAY, SUG_REPAY);
 
         vm.warp(_now() + 30 days);
         bytes memory reclaim = abi.encodeCall(TreasurySponsor.reclaim, (id));
         _measure("treasury.reclaim", true, keeper, address(treasury), reclaim, CUR_KEEPER, SUG_UNVOUCH);
-        deal(U_MAINNET, alice, 0);
+        deal(USDC_MAINNET, alice, 0);
         bytes memory release = abi.encodeCall(InviteBond.release, (id));
         _measure("bond.release", false, keeper, address(bond), release, CUR_BOND_TREASURY, SUG_BOND_CLOSE);
         bytes memory collect = abi.encodeCall(TreasurySponsor.collect, ());
@@ -98,7 +114,7 @@ contract ForkGasLimitsTest is ForkGasBase {
     }
 
     /// Three qualified loans earn a raise; the keeper raises, trims back to the first tier, and closes the line once
-    /// the agent is sold; the buyer's bond replaces the seller's, refunded to a seller holding no $U.
+    /// the agent is sold; the buyer's bond replaces the seller's, refunded to a seller holding no USDC.
     function test_gas_raiseTrimCloseTransferred() public {
         uint256 id = _register(alice);
         _bond(id, alice);
@@ -123,8 +139,8 @@ contract ForkGasLimitsTest is ForkGasBase {
         _measure("treasury.closeTransferred", true, keeper, address(treasury), close, CUR_KEEPER, SUG_UNVOUCH);
         assertEq(pool.getAgent(id).sponsor, 0);
 
-        _send(bob, U_MAINNET, _approveData(address(bond), 5 * U));
-        deal(U_MAINNET, alice, 0);
+        _send(bob, USDC_MAINNET, _approveData(address(bond), 5 * U));
+        deal(USDC_MAINNET, alice, 0);
         bytes memory deposit = abi.encodeCall(InviteBond.deposit, (id));
         _measure("bond.deposit (replaces)", false, bob, address(bond), deposit, CUR_DEPOSIT, SUG_DEPOSIT);
         assertEq(bond.bonds(id).depositor, bob);
@@ -207,7 +223,7 @@ contract ForkGasLimitsTest is ForkGasBase {
         CreditPool.Params memory p = _poolParams();
         p.keeperBounty = U / 10;
         pool.setParams(p);
-        u.approve(address(pool), 10 * U);
+        usdc.approve(address(pool), 10 * U);
         pool.fundReserve(10 * U);
         uint256 id = _register(alice);
         _firstLine(id, alice, alicePk, 25 * U, false);
@@ -216,6 +232,6 @@ contract ForkGasLimitsTest is ForkGasBase {
         bytes memory mark = abi.encodeCall(CreditPool.markDefault, (bad));
         string memory name = "pool.markDefault (last loan, leftover line, keeper bounty)";
         _measure(name, true, keeper, address(pool), mark, CUR_MARK_DEFAULT, SUG_MARK_DEFAULT);
-        assertEq(u.balanceOf(keeper), U / 10);
+        assertEq(usdc.balanceOf(keeper), U / 10);
     }
 }
