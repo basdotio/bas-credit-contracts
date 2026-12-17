@@ -50,14 +50,32 @@ contract EtchableRegistry is ERC721 {
     }
 }
 
-/// @dev What the scripts read from a Safe.
+// Where a Safe 1.3.0 or 1.4.1 proxy keeps its guard and its fallback handler (the singleton is in slot 0).
+bytes32 constant GUARD_SLOT_OF_A_SAFE = keccak256("guard_manager.guard.address");
+bytes32 constant FALLBACK_HANDLER_SLOT_OF_A_SAFE = keccak256("fallback_manager.handler.address");
+// Chain 56, github.com/safe-global/safe-deployments src/assets/v1.4.1/safe_l2.json and
+// compatibility_fallback_handler.json: what the Safe wallet creates by default.
+address constant CANONICAL_SAFE_L2_1_4_1 = 0x29fcB43b46531BcA003ddC8FCB67FFE91900C762;
+address constant CANONICAL_FALLBACK_HANDLER_1_4_1 = 0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99;
+
+/// @dev What the scripts read from a Safe, kept where a Safe proxy keeps it: the singleton in slot 0, the guard and
+///      the fallback handler in their own slots. By default a 2-of-3 SafeL2 1.4.1 with the canonical fallback
+///      handler, no module and no guard. Tests change the slots with `vm.store` and add modules with `enableModule`.
 contract MockSafe {
+    address internal singleton; // slot 0, as in a Safe proxy
     address[] internal owners;
     uint256 internal threshold;
+    address[] internal modules;
 
     constructor(address[] memory owners_, uint256 threshold_) {
+        singleton = CANONICAL_SAFE_L2_1_4_1;
         owners = owners_;
         threshold = threshold_;
+        bytes32 slot = FALLBACK_HANDLER_SLOT_OF_A_SAFE;
+        address handler = CANONICAL_FALLBACK_HANDLER_1_4_1;
+        assembly {
+            sstore(slot, handler)
+        }
     }
 
     function getOwners() external view returns (address[] memory) {
@@ -66,6 +84,20 @@ contract MockSafe {
 
     function getThreshold() external view returns (uint256) {
         return threshold;
+    }
+
+    /// @dev One page holds them all here; the sentinel ends the list, as in a Safe.
+    function getModulesPaginated(address start, uint256 pageSize)
+        external
+        view
+        returns (address[] memory array, address next)
+    {
+        require(start == address(1) && pageSize > 0, "MockSafe: start at the sentinel");
+        return (modules, address(1));
+    }
+
+    function enableModule(address module) external {
+        modules.push(module);
     }
 }
 
@@ -236,6 +268,16 @@ abstract contract ScriptBase is Test {
         pool = CreditPool(d.pool);
         treasury = TreasurySponsor(d.treasury);
         timelock = TimelockController(payable(d.timelock));
+    }
+
+    /// @dev The optional path of spec §4.6: the timelock is deployed with delay 0 and the hand-over is one batch.
+    function _deployMainnetWithZeroDelay(string memory name) internal {
+        _mainnet(name);
+        Deploy.Inputs memory in_ = _inputs();
+        in_.rootId = _rootAtPredictedAddress();
+        in_.zeroDelayHandover = true;
+        _deploy(in_);
+        assertEq(timelock.getMinDelay(), 0, "deployed with delay 0");
     }
 
     function _broadcastMainnet(string memory name) internal {

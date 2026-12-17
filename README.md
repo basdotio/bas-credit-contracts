@@ -66,26 +66,37 @@ The chain decides the parameters: 56 gets spec §4.5 (48-hour timelock, 4-day bo
 registry), 97 gets spec §12.3, any other chain id is a local chain with mocks. `PROFILE` only confirms it and must
 be `mainnet` on 56 and `testnet` on 97; anything else reverts before a transaction is made.
 
+`--rpc-url bsc` is the `bsc` entry of `[rpc_endpoints]` in `foundry.toml`, which reads `BSC_RPC_URL` from the
+environment: `export BSC_RPC_URL=<endpoint>` before step 1 (without it forge stops with "environment variable
+`BSC_RPC_URL` not found"). Use a reliable, paid endpoint, at least for the broadcast of step 4: with `--slow` forge
+stops at the first transaction that fails or is not confirmed, and a broadcast that stopped half way means starting
+again from step 1 with a new identity (see below). Step 9 also needs an endpoint that serves `eth_getLogs`.
+
 | | Who | Command or action | Then check |
 |---|---|---|---|
 | 0 | anyone | Register a fresh ERC-8004 identity for the treasury. `git status --porcelain` prints nothing; note `git rev-parse HEAD` | CI passed on that commit |
-| 1 | deployer (read-only) | `PROFILE=mainnet DEPLOYER=<deployer> forge script script/Deploy.s.sol --sig "predict()" --rpc-url bsc --sender <deployer>` (no `--broadcast`) | It prints the treasury proxy's future address |
+| 1 | deployer (read-only) | `PROFILE=mainnet DEPLOYER=<deployer> forge script script/Deploy.s.sol --sig "predict()" --rpc-url bsc --sender <deployer>` (no `--broadcast`) | It prints the treasury proxy's future address (and a deployer nonce one above the chain's, see below) |
 | 2 | identity holder | Transfer the identity to that address. The deployer key sends no other transaction until step 4 | `ownerOf(ROOT_ID)` is the predicted address |
 | 3 | deployer (dry run) | The command of step 4 without `--broadcast` | It prints "Staked by the deployer: 100 units" and the gas estimate; no file is written |
 | 4 | deployer | `forge script script/Deploy.s.sol --rpc-url bsc --broadcast --slow --account <deployer keystore> --sender <deployer>` with the variables below | "ONCHAIN EXECUTION COMPLETE"; `deployments/56.draft.json` exists |
 | 5 | anyone (read-only) | `forge script script/Deploy.s.sol --sig "record()" --rpc-url bsc` | `deployments/56.json` written, the draft gone. Commit the record |
-| 6 | anyone (read-only) | `forge script script/Handover.s.sol --rpc-url bsc` | It prints and writes `deployments/56-handover-<timestamp>.json`: `poolOperation` and `treasuryOperation`, each with a `schedule` and an `execute` transaction `{to: timelock, value: 0, data}` |
-| 7 | Safe | Send both `schedule` transactions to the timelock. Each signer decodes the data: `schedule(target, 0, acceptOwnership(), 0, salt, 172800)` with the pool and the treasury as targets | Two `CallScheduled` events on the timelock |
-| 8 | Safe, 48 hours later | Send both `execute` transactions | `forge script script/Handover.s.sol --sig "check()" --rpc-url bsc` prints "hand-over complete" |
-| 9 | anyone (read-only) | On the record's `commit` (the record itself may be newer): `forge script script/Verify.s.sol --rpc-url bsc` with `SAFE`, `INVITER`, `KEEPER`, `SAFE_OWNERS=<a>,<b>,<c>` and `BACKING=100` | Every line `ok`, "0 failed". **Do not fund before this passes** |
+| 6 | anyone (read-only) | `forge script script/Handover.s.sol --rpc-url bsc` | It prints and writes `deployments/56-handover-<timestamp>.json`: `poolOperation` and `treasuryOperation` (on the zero-delay path one `batchOperation`, see below), each with a `schedule` and an `execute` transaction `{to: timelock, value: 0, data}`. The file is the signers' working copy and is not committed (`.gitignore`); the record and the timelock's events are what stays |
+| 7 | Safe | Send both `schedule` transactions to the timelock, and nothing else to it until step 9 has passed (`Verify` fails on any other operation that was not cancelled before it ran). Each signer decodes the data: `schedule(target, 0, acceptOwnership(), 0, salt, 172800)` with the pool and the treasury as targets | Two `CallScheduled` events on the timelock (zero-delay path: see below) |
+| 8 | Safe, 48 hours later | Send both `execute` transactions | Two `CallExecuted` events; `forge script script/Handover.s.sol --sig "check()" --rpc-url bsc` prints "hand-over complete" |
+| 9 | anyone (read-only) | On the record's `commit` (the record itself may be newer): `forge script script/Verify.s.sol --rpc-url bsc` with `SAFE`, `INVITER`, `KEEPER`, `SAFE_OWNERS=<a>,<b>,<c>` and `BACKING=100`, and the `SALT` of step 6 if it had one (leave `PREDECESSOR` unset for the hand-over: a non-zero one can never pass) | Every line `ok`, "0 failed". **Do not fund before this passes** |
 | 10 | funding wallet or Safe | Transfer 1,900 USDC to the treasury proxy. Anyone: `cast send <treasury> "sweep()"` | The command of step 9 with `BACKING=2000` passes |
+
+The "deployer nonce incl. PoolLib" of step 1 is the nonce inside forge's simulation, after forge has deployed
+`PoolLib` from the deployer (one transaction through the CREATE2 deployer, which step 4 sends first as well). So it
+is one above `cast nonce <deployer> --rpc-url bsc`, and the predicted address counts that transaction. Once `PoolLib`
+is on chain, deployed by anyone, forge skips it and the two are equal (see "`ROOT_ID is not held…`" below).
 
 Variables of step 4:
 
 | Variable | |
 |---|---|
 | `PROFILE` | `mainnet` on chain 56, `testnet` on chain 97; the default `local` is refused there |
-| `SAFE` | the Safe: guardian of both contracts, fee sink, bond beneficiary, the timelock's only proposer, executor and canceller. Must be a contract, not the deployer, not an EIP-7702 delegated account |
+| `SAFE` | the Safe: guardian of both contracts, fee sink, bond beneficiary, the timelock's only proposer, executor and canceller. Must be a contract, not the deployer, not an EIP-7702 delegated account. For step 9: a Safe 1.3.0 or 1.4.1 on a canonical singleton, with no module, no guard, and no fallback handler other than the canonical one |
 | `INVITER`, `KEEPER` | the invite key's and the keeper key's addresses: set, different from each other, neither of them the deployer |
 | `ROOT_ID` | the identity of steps 0 to 2 |
 | `COMMIT` | `git rev-parse HEAD`, 40 hex characters; it goes into the record |
@@ -118,13 +129,20 @@ What the scripts refuse, and what to do then:
 - `Verify` reads the events from the record's `startBlock` with `eth_getLogs`, `LOG_CHUNK` blocks per request
   (default 5,000): 48 hours of chain 56 are several hundred requests, so use an endpoint that serves logs. A failed
   request is repeated up to 8 times. A deployment recorded before this script existed (`deployments/97.json`) lacks
-  `deployer`, `poolLib` and `codehash` and fails those lines.
+  `deployer`, `poolLib` and `codehash` and fails those lines; its timelock also ran the CT-20 upgrades, so it fails
+  the operation lines as well.
 
 `Verify` checks what spec §4.6 step 14 and the security design list: both owners and pending owners, both
 ProxyAdmins and implementation slots, the timelock's delay and roles, the Safe's threshold and signers, guardians,
 fee sink, every parameter, rule and cap, the deposit cap and allowlist, the seed, the root, the bond, the lens, that
 both implementations have their initializers disabled, that the pool is not paused, that the keeper is not the
 deployer, and that the record's `poolLib` and code hashes match the chain.
+
+The Safe is more than its signers (`script/SafeChecks.sol`): no module is enabled (a module sends transactions
+without a signature), no transaction guard is set, the singleton in slot 0 is a canonical Safe 1.3.0 or 1.4.1 (Safe
+or SafeL2), and the fallback handler is none or the canonical CompatibilityFallbackHandler of either version. The
+addresses are chain 56's in safe-global/safe-deployments, both the canonical and the eip155 deployment of 1.3.0. On a
+local chain only the modules and the guard are checked.
 
 Then the code (`script/Build.sol`): it builds every contract again in its own simulation, with the same
 constructor arguments, and compares the runtime code with the chain's: the library, both implementations, both
@@ -138,10 +156,33 @@ Then it replays the events: `DepositorSet` exactly once (the treasury); no `Cust
 `OwnershipTransferStarted` once per contract, deployer to timelock; `RoleGranted` exactly four times. The allowlist,
 the custodians and the invite keys are mappings: an address added before the hand-over shows only there.
 
+Last, the timelock's operations. Both ProxyAdmins belong to the timelock from deployment, so an `upgradeAndCall` the
+Safe scheduled next to the hand-over would mature with it, and no state check sees it while it waits; on the
+zero-delay path an operation scheduled with delay 0 before the batch can run at once whatever the delay becomes, and
+operations never expire. So: `MinDelayChange` is the constructor's (on the zero-delay path, and the batch's); every
+`CallScheduled` is one of the hand-over's operations, their ids computed as `Handover.s.sol` computes them (hence the
+same `SALT` and `PREDECESSOR`), or was cancelled and never executed; each of the hand-over's has been executed; and no
+other operation is pending, ready or executed. A cancelled extra is a corrected mistake: `Verify` prints it, with its
+target and data, and passes. Any operation executed after the hand-over, an upgrade included, fails: `Verify` checks
+the system as it is right after the hand-over.
+
 **Shortening the 48 hours (optional, spec §4.6).** With `ZERO_DELAY_HANDOVER=true` in step 4 the timelock is
 deployed with delay 0. `script/Handover.s.sol` then writes one batch instead: `pool.acceptOwnership()`,
-`treasury.acceptOwnership()` and `timelock.updateDelay(172800)`, as a `scheduleBatch` and an `executeBatch` that the
-Safe sends in one transaction. Steps 7 and 8 become that one transaction. If the Safe accepts ownership any other
+`treasury.acceptOwnership()` and `timelock.updateDelay(172800)`, as a `scheduleBatch` and an `executeBatch`
+(`batchOperation.schedule` and `batchOperation.execute` in the file). Steps 7 and 8 become one Safe transaction that
+carries both, the schedule first:
+
+- Safe{Wallet}'s Transaction Builder: add two transactions, each to the timelock with value 0 and the file's `data`
+  as custom data, `schedule` then `execute`, and send them as one batch. The Transaction Builder sends a batch as a
+  delegatecall to MultiSendCallOnly.
+- By hand: one Safe transaction to MultiSendCallOnly 1.4.1, `0x9641d764fc13c8B624c04430C7356C1C7C8102e2` on chain 56
+  (safe-global/safe-deployments, `src/assets/v1.4.1/multi_send_call_only.json`), with operation 1 (delegatecall),
+  value 0 and the data `multiSend(bytes)` of the two calls, each packed as `uint8` 0 (a call), the timelock's
+  `address`, `uint256` 0 (the value), the `uint256` length of the data, then the data.
+
+If the execute reverts, the whole batch reverts and nothing stays scheduled. Then check: three `CallScheduled` and
+three `CallExecuted` events on the timelock (indexes 0, 1 and 2 of the batch's operation id), one more
+`MinDelayChange` (0 to 172800), and `check()` prints "hand-over complete". If the Safe accepts ownership any other
 way and leaves the delay at 0, `check()` and `Verify` both fail on `timelock.getMinDelay()`.
 
 On a local chain (`anvil`) `SAFE`, `INVITER` and `KEEPER` are enough: the script deploys a mock asset and registry,

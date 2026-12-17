@@ -8,3 +8,5 @@ deployments/31337*.json
 deployments/*.draft.json
 deployments/test/
 __pycache__/
+# Handover.s.sol's plan for the Safe's signers: a working file; the record and the timelock's events stay
+deployments/*-handover-*.json

@@ -15,22 +15,20 @@ import {InviteBond} from "../src/InviteBond.sol";
 import {CreditLens} from "../src/CreditLens.sol";
 import {IERC8004Identity} from "../src/interfaces/IERC8004Identity.sol";
 import {Build} from "./Build.sol";
-
-interface ISafe {
-    function getThreshold() external view returns (uint256);
-    function getOwners() external view returns (address[] memory);
-}
+import {SafeChecks} from "./SafeChecks.sol";
 
 /// @notice Read-only check of a deployment against the two tables of the security design §7 (V-15, spec §4.6 step
 ///         14). Run it after the hand-over has been completed and before any funding; it sends nothing.
 ///
 /// The deploy script's own `require`s only hold for its local simulation: the broadcast is a dozen separate
-/// transactions. This reads the chain as it is. First the state: owners and pending owners, both ProxyAdmins and
+/// transactions. This reads the chain as it is. First the state: the Safe (signers, threshold, modules, guard,
+/// singleton, fallback handler; script/SafeChecks.sol), owners and pending owners, both ProxyAdmins and
 /// implementations, the timelock's delay and roles, guardians, parameters, rules, the three caps, the deposit
 /// allowlist, the root, the bond and the lens. Then the code: every contract is what this checkout builds
 /// (script/Build.sol), so the answers above come from our contracts and not from something that imitates them.
 /// Then the events since the record's `startBlock`: the deposit allowlist, the custodians and the invite keys are
-/// mappings with no view that lists them, so only the events show an address added before the hand-over.
+/// mappings with no view that lists them, so only the events show an address added before the hand-over; and the
+/// timelock has run the hand-over's operations and has no other, pending, ready or done.
 ///
 /// Every line is printed; any mismatch fails the run after all of them have been checked.
 ///
@@ -38,19 +36,23 @@ interface ISafe {
 ///   SAFE, INVITER, KEEPER   what was deployed with; the chain is compared with these, not with the record
 ///   SAFE_OWNERS             the Safe's signers, comma separated (mainnet: exactly three, threshold 2)
 ///   SAFE_THRESHOLD          testnet, local: the Safe's threshold (default 2)
+///   SALT, PREDECESSOR       what script/Handover.s.sol was given, if anything (bytes32, default 0): the hand-over's
+///                           operation ids depend on them
 ///   BACKING                 optional: `pool.freeBacking(root)` in whole units, 100 before funding and 2000 after;
 ///                           less than one unit above it passes (anyone can send the treasury dust)
 ///   LOG_CHUNK               blocks per `eth_getLogs` request (default 5000)
 ///
 /// Reads `deployments/<chainid>.json`. The RPC endpoint has to serve `eth_getLogs` from `startBlock`. Run it from
 /// the record's `commit` (the record itself may be newer): the code is compared with this checkout's build.
-contract Verify is Build {
+contract Verify is Build, SafeChecks {
     struct Expect {
         address safe;
         address inviter;
         address keeper;
         address[] safeOwners;
         uint256 safeThreshold;
+        bytes32 handoverSalt;
+        bytes32 handoverPredecessor;
         bool checkBacking;
         uint256 backingUnits;
         uint256 logChunk;
@@ -73,6 +75,8 @@ contract Verify is Build {
         e.keeper = vm.envAddress("KEEPER");
         e.safeOwners = vm.envOr("SAFE_OWNERS", ",", new address[](0));
         e.safeThreshold = vm.envOr("SAFE_THRESHOLD", uint256(2));
+        e.handoverSalt = vm.envOr("SALT", bytes32(0));
+        e.handoverPredecessor = vm.envOr("PREDECESSOR", bytes32(0));
         e.checkBacking = vm.envExists("BACKING");
         e.backingUnits = vm.envOr("BACKING", uint256(0));
         e.logChunk = vm.envOr("LOG_CHUNK", uint256(5000));
@@ -84,7 +88,7 @@ contract Verify is Build {
         Deployed memory d = _readRecord(_recordPath());
         console.log("verify chain", block.chainid, _profileName(profile));
         _checkRecord(d);
-        _checkSafe(profile, e);
+        _checkSafe(profile, e.safe, e.safeOwners, e.safeThreshold);
         _checkOwnership(d);
         _checkTimelock(profile, d, e.safe);
         _checkPool(profile, d, e.safe);
@@ -92,7 +96,7 @@ contract Verify is Build {
         _checkBondAndLens(profile, d, e.safe);
         _checkImplementations(profile, d, e.safe);
         _checkBuild(profile, d, e.safe);
-        _checkEvents(d, e);
+        _checkEvents(profile, d, e);
         if (e.checkBacking) _checkBacking(CreditPool(d.pool).freeBacking(d.rootId), e.backingUnits * UNIT);
         _finish("Verify");
     }
@@ -139,34 +143,6 @@ contract Verify is Build {
         string memory key = string.concat(".codehash.", name);
         bool same = a.code.length > 0 && vm.keyExistsJson(json, key) && vm.parseJsonBytes32(json, key) == a.codehash;
         _ok(same, string.concat("record: ", name, " has code with the recorded code hash"));
-    }
-
-    function _checkSafe(Profile profile, Expect memory e) internal {
-        if (profile == Profile.Local && e.safe.code.length == 0) {
-            console.log("  skip  Safe: a plain address on a local chain");
-            return;
-        }
-        _ok(e.safe.code.length > 0 && !_isDelegatedAccount(e.safe), "Safe: is a contract");
-        (bool answers, uint256 threshold, address[] memory owners) = _readSafe(e.safe);
-        _ok(answers, "Safe: answers getThreshold() and getOwners()");
-        if (!answers) return;
-        _eq(threshold, profile == Profile.Mainnet ? 2 : e.safeThreshold, "Safe: threshold");
-        if (profile == Profile.Mainnet) _eq(owners.length, 3, "Safe: three signers");
-        _ok(_sameSet(owners, e.safeOwners), "Safe: the signers are SAFE_OWNERS");
-    }
-
-    function _readSafe(address safe) internal view returns (bool answers, uint256 threshold, address[] memory owners) {
-        if (safe.code.length == 0) return (false, 0, owners);
-        try ISafe(safe).getThreshold() returns (uint256 t) {
-            threshold = t;
-        } catch {
-            return (false, 0, owners);
-        }
-        try ISafe(safe).getOwners() returns (address[] memory o) {
-            return (true, threshold, o);
-        } catch {
-            return (false, 0, owners);
-        }
     }
 
     function _checkOwnership(Deployed memory d) internal {
@@ -326,7 +302,7 @@ contract Verify is Build {
     // Events (security design §7, second table)
     // ------------------------------------------------------------------
 
-    function _checkEvents(Deployed memory d, Expect memory e) internal {
+    function _checkEvents(Profile profile, Deployed memory d, Expect memory e) internal {
         uint256 last = vm.getBlockNumber();
         console.log("events from block", d.startBlock, "to", last);
         Vm.Log[] memory poolLogs = _logs(d.pool, d.startBlock, last, e.logChunk);
@@ -346,6 +322,7 @@ contract Verify is Build {
         _events(poolLogs, started, toTimelock, "pool OwnershipTransferStarted: deployer to timelock, once");
         _events(treasuryLogs, started, toTimelock, "treasury OwnershipTransferStarted: deployer to timelock, once");
         _events(timelockLogs, IAccessControl.RoleGranted.selector, _roleGrants(d, e.safe), "timelock RoleGranted: itself as admin and the Safe's three roles, nothing else");
+        _checkOperations(profile, d, e, timelockLogs);
     }
 
     /// @dev What the TimelockController's constructor grants when the deployer creates it with no admin.
@@ -356,6 +333,185 @@ contract Verify is Build {
         want[1] = _grant(t.PROPOSER_ROLE(), safe, d.deployer);
         want[2] = _grant(t.CANCELLER_ROLE(), safe, d.deployer);
         want[3] = _grant(t.EXECUTOR_ROLE(), safe, d.deployer);
+    }
+
+    // ------------------------------------------------------------------
+    // The timelock's operations: the hand-over's, and nothing else
+    // ------------------------------------------------------------------
+
+    /// @dev Both ProxyAdmins belong to the timelock from the start, so an operation the Safe scheduled next to the
+    ///      hand-over (an `upgradeAndCall`, say) matures with it, and no state check can see it while it waits. On
+    ///      the zero-delay path an operation scheduled with delay 0 before the batch keeps its timestamp: it can run
+    ///      at once after `updateDelay(48 hours)`. Operations never expire. So every operation the timelock has
+    ///      scheduled is the hand-over's or was cancelled without running (a corrected mistake, printed for the
+    ///      record), each of the hand-over's has been executed, and no other is pending, ready or done. The first
+    ///      reads the events, the last the timelock's state. The ids are the ones script/Handover.s.sol computes
+    ///      (script/Config.sol), with the same SALT and PREDECESSOR.
+    function _checkOperations(Profile profile, Deployed memory d, Expect memory e, Vm.Log[] memory logs) internal {
+        TimelockController t = TimelockController(payable(d.timelock));
+        uint256 delay = _timelockDelay(profile);
+        // Handover.s.sol writes the batch when the timelock's delay is below the profile's: the delay it was
+        // deployed with, since only an operation can change it
+        bool batch = _deployedDelay(logs, delay) < delay;
+        _events(
+            logs,
+            TimelockController.MinDelayChange.selector,
+            _delayChanges(batch, delay),
+            batch
+                ? "timelock MinDelayChange: deployed with 0, then 48 hours from the hand-over batch, nothing else"
+                : "timelock MinDelayChange: the constructor's, nothing else"
+        );
+        bytes32[] memory handover = _handoverIds(t, d, e, batch, delay);
+        bytes32[] memory scheduled = _ids(logs, TimelockController.CallScheduled.selector);
+        bytes32[] memory executed = _ids(logs, TimelockController.CallExecuted.selector);
+        bytes32[] memory cancelled = _ids(logs, TimelockController.Cancelled.selector);
+        string memory what = batch ? "the hand-over batch" : "the hand-over's two operations";
+        bool onlyHandover = _othersCancelledUnexecuted(scheduled, handover, executed, cancelled);
+        bool done = _within(handover, executed) && _allDone(t, handover);
+        bool nothingElse = _within(executed, handover) && _othersUnset(t, scheduled, handover);
+        _ok(onlyHandover, string.concat("timelock CallScheduled: ", what, ", any other cancelled and never executed"));
+        _ok(done, string.concat("timelock: ", what, " executed"));
+        _ok(nothingElse, "timelock: no other operation pending, ready or executed");
+        if (!(onlyHandover && done && nothingElse)) {
+            console.log(
+                "        hand-over ids with SALT",
+                vm.toString(e.handoverSalt),
+                "and PREDECESSOR",
+                vm.toString(e.handoverPredecessor)
+            );
+            for (uint256 i = 0; i < handover.length; i++) {
+                console.log("         ", vm.toString(handover[i]), _stateName(t.getOperationState(handover[i])));
+            }
+        }
+        for (uint256 i = 0; i < scheduled.length; i++) {
+            if (!_has(handover, scheduled[i])) _printOperation(t, logs, scheduled[i]);
+        }
+    }
+
+    /// @dev From the events: every scheduled operation that is not the hand-over's has a Cancelled event and no
+    ///      CallExecuted.
+    function _othersCancelledUnexecuted(
+        bytes32[] memory scheduled,
+        bytes32[] memory handover,
+        bytes32[] memory executed,
+        bytes32[] memory cancelled
+    ) internal pure returns (bool) {
+        for (uint256 i = 0; i < scheduled.length; i++) {
+            if (_has(handover, scheduled[i])) continue;
+            if (!_has(cancelled, scheduled[i]) || _has(executed, scheduled[i])) return false;
+        }
+        return true;
+    }
+
+    /// @dev From the timelock's state: no scheduled operation that is not the hand-over's is pending, ready or done.
+    function _othersUnset(TimelockController t, bytes32[] memory scheduled, bytes32[] memory handover)
+        internal
+        view
+        returns (bool)
+    {
+        for (uint256 i = 0; i < scheduled.length; i++) {
+            if (_has(handover, scheduled[i])) continue;
+            if (t.getOperationState(scheduled[i]) != TimelockController.OperationState.Unset) return false;
+        }
+        return true;
+    }
+
+    /// @dev The timelock's constructor emits MinDelayChange(0, delay) before anything else can; `otherwise` when
+    ///      there is no such event (the MinDelayChange line then fails).
+    function _deployedDelay(Vm.Log[] memory logs, uint256 otherwise) internal pure returns (uint256) {
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length == 1 && logs[i].topics[0] == TimelockController.MinDelayChange.selector) {
+                (, uint256 delay) = abi.decode(logs[i].data, (uint256, uint256));
+                return delay;
+            }
+        }
+        return otherwise;
+    }
+
+    /// @dev The constructor's, and on the zero-delay path the batch's `updateDelay`.
+    function _delayChanges(bool batch, uint256 delay) internal pure returns (Entry[] memory want) {
+        want = new Entry[](batch ? 2 : 1);
+        want[0].data = abi.encode(uint256(0), batch ? 0 : delay);
+        if (batch) want[1].data = abi.encode(uint256(0), delay);
+    }
+
+    function _handoverIds(TimelockController t, Deployed memory d, Expect memory e, bool batch, uint256 delay)
+        internal
+        pure
+        returns (bytes32[] memory ids)
+    {
+        (bytes32 predecessor, bytes32 salt) = (e.handoverPredecessor, e.handoverSalt);
+        if (batch) {
+            ids = new bytes32[](1);
+            ids[0] = _handoverBatch(t, d.pool, d.treasury, delay, predecessor, salt, 0).id;
+        } else {
+            ids = new bytes32[](2);
+            ids[0] = _acceptOperation(t, d.pool, predecessor, salt, delay).id;
+            ids[1] = _acceptOperation(t, d.treasury, predecessor, salt, delay).id;
+        }
+    }
+
+    /// @dev The distinct operation ids (topic 1) of the logs with this topic 0.
+    function _ids(Vm.Log[] memory logs, bytes32 topic0) internal pure returns (bytes32[] memory ids) {
+        bytes32[] memory found = new bytes32[](logs.length);
+        uint256 n;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length < 2 || logs[i].topics[0] != topic0) continue;
+            bool known;
+            for (uint256 j = 0; j < n && !known; j++) {
+                known = found[j] == logs[i].topics[1];
+            }
+            if (!known) found[n++] = logs[i].topics[1];
+        }
+        ids = new bytes32[](n);
+        for (uint256 i = 0; i < n; i++) {
+            ids[i] = found[i];
+        }
+    }
+
+    function _has(bytes32[] memory list, bytes32 id) internal pure returns (bool) {
+        for (uint256 i = 0; i < list.length; i++) {
+            if (list[i] == id) return true;
+        }
+        return false;
+    }
+
+    /// @dev Every id of `a` is in `b`.
+    function _within(bytes32[] memory a, bytes32[] memory b) internal pure returns (bool) {
+        for (uint256 i = 0; i < a.length; i++) {
+            if (!_has(b, a[i])) return false;
+        }
+        return true;
+    }
+
+    function _allDone(TimelockController t, bytes32[] memory ids) internal view returns (bool) {
+        for (uint256 i = 0; i < ids.length; i++) {
+            if (!t.isOperationDone(ids[i])) return false;
+        }
+        return true;
+    }
+
+    /// @dev Unset is an operation that was never scheduled, or was cancelled.
+    function _stateName(TimelockController.OperationState state) internal pure returns (string memory) {
+        string[4] memory names = ["not scheduled or cancelled", "pending", "ready", "executed"];
+        return names[uint8(state)];
+    }
+
+    /// @dev An operation that is not the hand-over's: its state and each call it scheduled. It was scheduled, so
+    ///      Unset means cancelled; a cancelled one is printed for the record and does not fail the run.
+    function _printOperation(TimelockController t, Vm.Log[] memory logs, bytes32 id) internal view {
+        TimelockController.OperationState state = t.getOperationState(id);
+        bool cancelled = state == TimelockController.OperationState.Unset;
+        console.log("        other operation", vm.toString(id), cancelled ? "cancelled" : _stateName(state));
+        for (uint256 i = 0; i < logs.length; i++) {
+            Vm.Log memory log = logs[i];
+            if (log.topics.length < 2 || log.topics[0] != TimelockController.CallScheduled.selector) continue;
+            if (log.topics[1] != id) continue;
+            (address target,, bytes memory data,, uint256 delay) =
+                abi.decode(log.data, (address, uint256, bytes, bytes32, uint256));
+            console.log("          call to", target, "scheduled with delay", delay);
+            console.log("          data", vm.toString(data));
+        }
     }
 
     /// @notice Every log `target` emitted in the block range, in `chunk`-block requests. Tests override this.

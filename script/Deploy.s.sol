@@ -147,7 +147,9 @@ contract Deploy is Config {
         (, address deployer,) = vm.readCallers();
         treasury = _predictTreasury(_profile(profileName), deployer, asset, registry);
         console.log("deployer                    ", deployer);
-        console.log("deployer nonce              ", vm.getNonce(deployer));
+        // forge has already deployed PoolLib from the deployer in this simulation, unless PoolLib is on chain
+        console.log("deployer nonce incl. PoolLib", vm.getNonce(deployer));
+        console.log("  (one above `cast nonce` while forge still has to deploy PoolLib; run() sends that first)");
         console.log("treasury proxy (predicted)  ", treasury);
         console.log("Transfer the root identity to the predicted address, then run the deployment.");
         console.log("Any other transaction from the deployer in between moves the address: predict again.");
