@@ -3,11 +3,14 @@ pragma solidity ^0.8.26;
 
 import {Script} from "forge-std/Script.sol";
 import {ERC1967Utils} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.sol";
+import {TimelockController} from "@openzeppelin/contracts/governance/TimelockController.sol";
+import {Ownable2StepUpgradeable} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
 import {CreditPool} from "../src/CreditPool.sol";
 import {TreasurySponsor} from "../src/TreasurySponsor.sol";
 
 /// @notice What the deploy, hand-over and verify scripts share: which profile a chain gets, the values of each
-///         profile (spec §4.5 for mainnet, §12.3 for testnet and local), and the deployment record.
+///         profile (spec §4.5 for mainnet, §12.3 for testnet and local), the deployment record, and the hand-over's
+///         timelock operations.
 /// @dev The profile comes from `block.chainid` alone (security design V-5). No environment variable can put the
 ///      testnet values on chain 56.
 abstract contract Config is Script {
@@ -49,6 +52,13 @@ abstract contract Config is Script {
         address deployer;
         uint256 rootId;
         uint256 startBlock;
+    }
+
+    /// @dev One timelock operation as the Safe sends it.
+    struct Operation {
+        bytes32 id;
+        bytes scheduleData; // the Safe sends this to the timelock first
+        bytes executeData; // and this once `delay` has passed
     }
 
     // ------------------------------------------------------------------
@@ -184,6 +194,49 @@ abstract contract Config is Script {
 
     function _proxyAdmin(address proxy) internal view returns (address) {
         return _slot(proxy, ERC1967Utils.ADMIN_SLOT);
+    }
+
+    // ------------------------------------------------------------------
+    // The hand-over's timelock operations: script/Handover.s.sol writes them, script/Verify.s.sol requires that
+    // the timelock has run these and nothing else. One definition, so that the two agree on the ids.
+    // ------------------------------------------------------------------
+
+    /// @dev `target.acceptOwnership()` as one operation, scheduled with `delay`.
+    function _acceptOperation(
+        TimelockController timelock,
+        address target,
+        bytes32 predecessor,
+        bytes32 salt,
+        uint256 delay
+    ) internal pure returns (Operation memory op) {
+        bytes memory accept = abi.encodeCall(Ownable2StepUpgradeable.acceptOwnership, ());
+        op.scheduleData = abi.encodeCall(TimelockController.schedule, (target, 0, accept, predecessor, salt, delay));
+        op.executeData = abi.encodeCall(TimelockController.execute, (target, 0, accept, predecessor, salt));
+        op.id = timelock.hashOperation(target, 0, accept, predecessor, salt);
+    }
+
+    /// @dev The zero-delay path: `pool.acceptOwnership()`, `treasury.acceptOwnership()` and
+    ///      `timelock.updateDelay(delayAfter)` as one batch, scheduled with `delay`.
+    function _handoverBatch(
+        TimelockController timelock,
+        address pool,
+        address treasury,
+        uint256 delayAfter,
+        bytes32 predecessor,
+        bytes32 salt,
+        uint256 delay
+    ) internal pure returns (Operation memory op) {
+        address[] memory targets = new address[](3);
+        uint256[] memory values = new uint256[](3);
+        bytes[] memory payloads = new bytes[](3);
+        (targets[0], targets[1], targets[2]) = (pool, treasury, address(timelock));
+        payloads[0] = abi.encodeCall(Ownable2StepUpgradeable.acceptOwnership, ());
+        payloads[1] = payloads[0];
+        payloads[2] = abi.encodeCall(TimelockController.updateDelay, (delayAfter));
+        op.scheduleData =
+            abi.encodeCall(TimelockController.scheduleBatch, (targets, values, payloads, predecessor, salt, delay));
+        op.executeData = abi.encodeCall(TimelockController.executeBatch, (targets, values, payloads, predecessor, salt));
+        op.id = timelock.hashOperationBatch(targets, values, payloads, predecessor, salt);
     }
 
     /// @dev One Safe transaction as the plan files carry it: `{to, value: 0, data}`.

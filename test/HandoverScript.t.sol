@@ -166,15 +166,6 @@ contract HandoverScriptTest is ScriptBase {
     // The optional path of spec §4.6: timelock deployed with delay 0, one batch
     // ------------------------------------------------------------------
 
-    function _deployMainnetWithZeroDelay(string memory name) internal {
-        _mainnet(name);
-        Deploy.Inputs memory in_ = _inputs();
-        in_.rootId = _rootAtPredictedAddress();
-        in_.zeroDelayHandover = true;
-        _deploy(in_);
-        assertEq(timelock.getMinDelay(), 0, "deployed with delay 0");
-    }
-
     /// One batch accepts both and sets the delay to 48 hours; the Safe can send schedule and execute together.
     function test_zeroDelayPlanIsOneBatchThatAlsoSetsTheDelay() public {
         _deployMainnetWithZeroDelay("handover-batch");
@@ -214,7 +205,8 @@ contract HandoverScriptTest is ScriptBase {
     }
 
     /// What the spec warns about: accept both but forget updateDelay, and the delay stays 0. Both the hand-over
-    /// check and the verification refuse it.
+    /// check and the verification refuse it; the verification also finds that the timelock ran two operations
+    /// that are not the batch, and that the delay was never raised.
     function test_zeroDelayWithoutUpdateDelayIsCaught() public {
         _deployMainnetWithZeroDelay("handover-batch-forgot");
         _asSafe(abi.encodeCall(TimelockController.schedule, (d.pool, 0, accept, bytes32(0), bytes32(0), 0)));
@@ -226,7 +218,14 @@ contract HandoverScriptTest is ScriptBase {
 
         vm.expectRevert(bytes("Handover: the timelock's delay is not 48 hours"));
         handoverScript.check();
-        _verifyFails(_expect(), "Verify: 1 checks failed: timelock.getMinDelay()");
+        _verifyFails(
+            _expect(),
+            "Verify: 5 checks failed: timelock.getMinDelay(); "
+            "timelock MinDelayChange: deployed with 0, then 48 hours from the hand-over batch, nothing else; "
+            "timelock CallScheduled: the hand-over batch, any other cancelled and never executed; "
+            "timelock: the hand-over batch executed; "
+            "timelock: no other operation pending, ready or executed"
+        );
         _cleanup();
     }
 }

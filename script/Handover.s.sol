@@ -22,15 +22,11 @@ import {Config} from "./Config.sol";
 /// Environment:
 ///   SALT         optional timelock salt (bytes32); default 0
 ///   PREDECESSOR  optional timelock predecessor operation id (bytes32); default 0
+///   script/Verify.s.sol needs the same two: it requires that the timelock has run these operations and no other.
 ///
-/// Reads `deployments/<chainid>.json`, writes `deployments/<chainid>-handover-<timestamp>.json`.
+/// Reads `deployments/<chainid>.json`, writes `deployments/<chainid>-handover-<timestamp>.json` (a working file for
+/// the signers, not committed).
 contract Handover is Config {
-    struct Operation {
-        bytes32 id;
-        bytes scheduleData; // the Safe sends this to the timelock first
-        bytes executeData; // and this once `delay` has passed
-    }
-
     struct Plan {
         string file; // where the plan was written
         address timelock;
@@ -111,30 +107,18 @@ contract Handover is Config {
         );
     }
 
+    /// @dev The operations themselves are built in script/Config.sol, where script/Verify.s.sol finds them too.
     function _single(TimelockController timelock, address target, Plan memory p)
         internal
         view
         returns (Operation memory op)
     {
-        bytes memory accept = abi.encodeCall(Ownable2StepUpgradeable.acceptOwnership, ());
-        op.scheduleData = abi.encodeCall(TimelockController.schedule, (target, 0, accept, p.predecessor, p.salt, p.delay));
-        op.executeData = abi.encodeCall(TimelockController.execute, (target, 0, accept, p.predecessor, p.salt));
-        op.id = timelock.hashOperation(target, 0, accept, p.predecessor, p.salt);
+        op = _acceptOperation(timelock, target, p.predecessor, p.salt, p.delay);
         _requireNew(timelock, op.id);
     }
 
     function _batch(TimelockController timelock, Plan memory p) internal view returns (Operation memory op) {
-        address[] memory targets = new address[](3);
-        uint256[] memory values = new uint256[](3);
-        bytes[] memory payloads = new bytes[](3);
-        (targets[0], targets[1], targets[2]) = (p.pool, p.treasury, p.timelock);
-        payloads[0] = abi.encodeCall(Ownable2StepUpgradeable.acceptOwnership, ());
-        payloads[1] = payloads[0];
-        payloads[2] = abi.encodeCall(TimelockController.updateDelay, (p.delayAfter));
-        op.scheduleData =
-            abi.encodeCall(TimelockController.scheduleBatch, (targets, values, payloads, p.predecessor, p.salt, p.delay));
-        op.executeData = abi.encodeCall(TimelockController.executeBatch, (targets, values, payloads, p.predecessor, p.salt));
-        op.id = timelock.hashOperationBatch(targets, values, payloads, p.predecessor, p.salt);
+        op = _handoverBatch(timelock, p.pool, p.treasury, p.delayAfter, p.predecessor, p.salt, p.delay);
         _requireNew(timelock, op.id);
     }
 
