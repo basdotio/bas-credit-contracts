@@ -1,0 +1,31 @@
+{
+  "asset": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+  "bond": "0x8b2564522561c24B754d963C080dA18fff3E067a",
+  "chainId": 56,
+  "codehash": {
+    "bond": "0xaca478683276d0ae379aa43098758e5a30f80f43264d65bbdb2c8e4435c1fc1b",
+    "lens": "0x1a9d7598ccec901ea0896f3ed2c7bf3734427e773bee831ceef955972f57f326",
+    "pool": "0x86ba4dbeabf6cdbdc46c3550a8c03dcae45f815631271a429e7462d4b0fc2dfd",
+    "poolImpl": "0xf0e67546be3b4145ee9cc373924891656caadba51328d2e4eacf647b65b09b86",
+    "poolLib": "0xc8b4370ed337ea31d14426d2dfd098e4f750a044d0acabbab9b9652dacfd7e51",
+    "poolProxyAdmin": "0x43ba14796bf9140a6147b294d2741392514f38deed4f23917f06be9a2b7ea784",
+    "timelock": "0x71595bd7abc68b2766166e0a1eadf1cf88653fe35dc3bc7d4f8f3128dc8130d6",
+    "treasury": "0xc2a8a95e4a985e7f525a5d8c19511e94e018517a497abe742565eab355bfcdbe",
+    "treasuryImpl": "0xe789de459de61ba59a7002132d20c045c4d54792dc2c6e2469a5d3c8f662408e",
+    "treasuryProxyAdmin": "0x43ba14796bf9140a6147b294d2741392514f38deed4f23917f06be9a2b7ea784"
+  },
+  "commit": "8e2b0eb345e7e9e027841f7b93d391f957f4af75",
+  "deployer": "0xe2e04eF0c73496a196dd73313CC420CAc89B9834",
+  "lens": "0x30cF25bd3E845A0C5A634aFcEEef6b44fB80eD23",
+  "pool": "0x1DE1b539c6503113F5DdAB5E25F80DED9E77D4B5",
+  "poolImpl": "0x3af993D405182dF376Af74b2e5D1625BF79d4b4e",
+  "poolLib": "0x24186Ff51752c97788C0386158E8eec1fB9F8bA1",
+  "poolProxyAdmin": "0xe464eED79a52a00883a2d867D9F6D8e676314607",
+  "registry": "0x8004A169FB4a3325136EB29fA0ceB6D2e539a432",
+  "rootId": 425229,
+  "startBlock": 139857960,
+  "timelock": "0x345A27E1D0DE10b9596f4c4830d3A63918F5067C",
+  "treasury": "0x5b9535D343DD2EaAFc904e8b025358aaCc951Ccb",
+  "treasuryImpl": "0x2b188512DAec75bBba066Afaf7E703b97E91304d",
+  "treasuryProxyAdmin": "0xb12504710a65F217eF228ddD912C8e893399D532"
+}
