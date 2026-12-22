@@ -2,8 +2,17 @@ BAS Credit contracts
 
 Parts of this repository are ported from Priors (https://github.com/priors-agents/priors),
 commit f1eca46 (2026-11-29), released under the MIT License. The unmodified upstream files
-are kept under upstream/priors-f1eca46/ for comparison; files under src/ that derive from
-them keep the upstream copyright notice and say which upstream file they come from.
+are kept under upstream/priors-f1eca46/ for comparison, together with the upstream
+copyright and permission notice in upstream/priors-f1eca46/LICENSE, which applies to the
+ported parts. The files under src/ that derive from upstream name their upstream source
+in their header comment ("Ported from Priors ..."):
+
+  - src/CreditPool.sol           (upstream CreditPoolV2)
+  - src/CreditLens.sol           (upstream CreditLensV2)
+  - src/InviteBond.sol           (upstream InviteBond)
+  - src/TreasurySponsor.sol      (upstream TreasurySponsorV5)
+  - src/libraries/PoolLib.sol    (upstream PoolV2Lib)
+  - src/libraries/ScoreLib.sol   (upstream ScoreLib)
 
 Vendored dependencies under lib/ (copied, not submodules):
   - OpenZeppelin Contracts 5.4.0 (MIT)
