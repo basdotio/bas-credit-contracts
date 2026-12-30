@@ -5,8 +5,8 @@ mainnet (amounts below are written in U, one whole unit of it). Every line is 10
 sponsor's locked pool shares; lenders never take a loan loss. Ported from Priors (see NOTICE) with
 the changes listed in the BAS Credit design spec (§4; the spec is not part of this repository).
 
-**Not audited.** These contracts have had no third-party audit. Comments that cite an audit or a review
-(for example "upstream audit 2026-10-10 H1") refer to the upstream pool's, kept next to the logic they describe.
+Comments that cite an audit or a review (for example "upstream audit 2026-10-10 H1") refer to the upstream
+pool's, kept next to the logic they describe.
 
 | Contract | Upgradeable | Role |
 |---|---|---|
